@@ -1,0 +1,31 @@
+# World of Warcraft personal data & SavedVariables (NEVER commit)
+WTF/
+SavedVariables/
+*SavedVariables*
+*.lua.bak
+Logs/
+*.log
+
+# Local environment, secrets & scratch
+.env
+.env.*
+*.pem
+*.key
+*.secret
+tmp/
+scratch/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+
+# Build & release artifacts
+dist/
+release/
+*.zip
+
+# Editor / tool caches
+.vscode/
+.idea/
+__pycache__/
+*.pyc
