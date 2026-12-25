@@ -1,0 +1,221 @@
+-- Core/Init.lua
+-- Addon bootstrap, WoW 5.4.8 event wiring, and /aipwb slash commands (Lua 5.1)
+
+local ADDON_NAME, ns = ...
+
+local App = {}
+ns.App = App
+
+local format = string.format
+local lower = string.lower
+
+function App.New(adapter)
+    local self = {
+        adapter = adapter or ns.Adapter548.New(_G),
+        db = nil,
+        logger = nil,
+        pipeline = nil,
+        passive = nil,
+        census = nil,
+        dashboard = nil,
+        realmKey = "UnknownRealm-UnknownFaction",
+        realmName = "UnknownRealm",
+        faction = "UnknownFaction",
+        initialized = false,
+    }
+
+    function self:Initialize(rawDb)
+        local now = self.adapter:GetEpochTime()
+        local realmKey, realmName, faction = self.adapter:GetRealmKey()
+        self.realmKey = realmKey
+        self.realmName = realmName
+        self.faction = faction
+
+        local db, recovered, reason = ns.Database.LoadOrRecover(rawDb, now, realmKey)
+        self.db = db
+
+        self.logger = ns.Logger.New({
+            debugEnabled = db.settings.debugEnabled,
+            clock = function() return self.adapter:GetEpochTime() end,
+            printer = function(msg) self.adapter:Print(msg) end,
+        })
+
+        if recovered then
+            self.logger:Warn(ns.L.MSG_DB_RECOVERED .. " (" .. tostring(reason) .. ")")
+        end
+
+        ns.Database.PruneExpired(self.db, now)
+
+        local realmBucket = ns.Database.GetOrCreateRealm(self.db, realmKey, realmName, faction, now)
+        realmBucket.sessions.totalSessions = (realmBucket.sessions.totalSessions or 0) + 1
+        realmBucket.sessions.lastSessionStart = now
+
+        self.pipeline = ns.Pipeline.New({
+            db = self.db,
+            realmKey = realmKey,
+            realmName = realmName,
+            faction = faction,
+            startedAt = now,
+            logger = self.logger,
+            onPresentationUpdate = function()
+                if self.dashboard and self.dashboard:IsShown() then
+                    self.dashboard:Refresh()
+                end
+            end,
+        })
+
+        self.passive = ns.PassiveBase.New({
+            enabled = self.db.settings.passiveEnabled,
+            pipeline = self.pipeline,
+            logger = self.logger,
+        })
+
+        self.census = ns.Census.New({
+            logger = self.logger,
+        })
+
+        self.initialized = true
+        self.logger:Debug("Initialized " .. ns.Constants.ADDON_NAME .. " v" .. ns.Constants.ADDON_VERSION)
+        return self.db
+    end
+
+    function self:SetPassiveEnabled(enabled)
+        if not self.initialized then
+            return
+        end
+        self.db.settings.passiveEnabled = enabled == true
+        self.passive:SetEnabled(self.db.settings.passiveEnabled)
+        self.adapter:Print(self.db.settings.passiveEnabled and ns.L.MSG_STARTED or ns.L.MSG_STOPPED)
+    end
+
+    function self:TogglePassive()
+        if not self.initialized then
+            return
+        end
+        self:SetPassiveEnabled(not self.passive:IsEnabled())
+    end
+
+    function self:ToggleDashboard()
+        if not self.dashboard and type(CreateFrame) == "function" then
+            self.dashboard = ns.Dashboard.Create(self)
+        end
+        if not self.dashboard then
+            self:PrintStatus()
+            return
+        end
+        if self.dashboard:IsShown() then
+            self.dashboard:Hide()
+        else
+            self.dashboard:Show()
+        end
+    end
+
+    function self:PrintStatus()
+        if not self.initialized then
+            return
+        end
+        local client = self.adapter:GetClientInfo()
+        local summary = self.pipeline:Analyze()
+        self.adapter:Print(format(
+            "[%s v%s] Client %s (TOC %d) | %s | %s | Obs: %d | Unique: %d | Unknown: %d",
+            ns.L.ADDON_SHORT,
+            ns.Constants.ADDON_VERSION,
+            tostring(client.version),
+            tonumber(client.tocVersion) or 0,
+            self.passive:IsEnabled() and "Passive: ON" or "Passive: PAUSED",
+            self.census:IsEnabled() and "Who: ON" or "Who: OFF (default)",
+            summary.totalObservations,
+            summary.uniqueObserved,
+            summary.unknownObserved
+        ))
+        self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] " .. ns.L.NON_IDENTIFIABLE_NOTICE)
+    end
+
+    function self:PrintHelp()
+        local L = ns.L
+        self.adapter:Print(L.CMD_HELP_HEADER)
+        self.adapter:Print(L.CMD_HELP_OPEN)
+        self.adapter:Print(L.CMD_HELP_START)
+        self.adapter:Print(L.CMD_HELP_STOP)
+        self.adapter:Print(L.CMD_HELP_STATUS)
+        self.adapter:Print(L.CMD_HELP_DEBUG)
+        self.adapter:Print(L.CMD_HELP_WIPE)
+        self.adapter:Print(L.CMD_HELP_HELP)
+    end
+
+    function self:HandleSlashCommand(rawMsg)
+        local cmd = lower(ns.Utils.Trim(rawMsg or ""))
+        if cmd == "" then
+            self:ToggleDashboard()
+        elseif cmd == "start" then
+            self:SetPassiveEnabled(true)
+        elseif cmd == "stop" then
+            self:SetPassiveEnabled(false)
+            self.census:Stop()
+        elseif cmd == "status" then
+            self:PrintStatus()
+        elseif cmd == "debug" then
+            local nextState = not self.logger:IsDebug()
+            self.db.settings.debugEnabled = nextState
+            self.logger:SetDebug(nextState)
+            self.adapter:Print(nextState and ns.L.MSG_DEBUG_ON or ns.L.MSG_DEBUG_OFF)
+        elseif cmd == "wipe confirm" then
+            local now = self.adapter:GetEpochTime()
+            self.db = ns.Database.Wipe(now, self.realmKey)
+            if _G.AmIPlayingWithBotsDB ~= nil then
+                _G.AmIPlayingWithBotsDB = self.db
+            end
+            self.pipeline.db = self.db
+            self.pipeline:ResetSession(now)
+            self.adapter:Print(ns.L.MSG_WIPE_DONE)
+            if self.dashboard and self.dashboard:IsShown() then
+                self.dashboard:Refresh()
+            end
+        elseif cmd == "wipe" then
+            self.adapter:Print(ns.L.MSG_WIPE_PROMPT)
+        elseif cmd == "help" then
+            self:PrintHelp()
+        else
+            self.adapter:Print(ns.L.MSG_UNKNOWN_CMD)
+        end
+    end
+
+    function self:OnLogout()
+        if not self.initialized or not self.db then
+            return
+        end
+        local now = self.adapter:GetEpochTime()
+        local realmBucket = ns.Database.GetOrCreateRealm(self.db, self.realmKey, self.realmName, self.faction, now)
+        realmBucket.sessions.lastSessionEnd = now
+        self.db.updatedAt = now
+    end
+
+    return self
+end
+
+-- Live WoW 5.4.8 bootstrap (skipped when loaded in standalone Lua 5.1 unit tests without CreateFrame)
+if type(CreateFrame) == "function" then
+    local instance = App.New(ns.Adapter548.New(_G))
+    ns.instance = instance
+
+    local eventFrame = CreateFrame("Frame")
+    eventFrame:RegisterEvent("ADDON_LOADED")
+    eventFrame:RegisterEvent("PLAYER_LOGIN")
+    eventFrame:RegisterEvent("PLAYER_LOGOUT")
+    eventFrame:SetScript("OnEvent", function(_, event, arg1, ...)
+        if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
+            _G.AmIPlayingWithBotsDB = instance:Initialize(_G.AmIPlayingWithBotsDB)
+        elseif event == "PLAYER_LOGIN" then
+            if instance.initialized then
+                instance.logger:Debug("PLAYER_LOGIN fired; build verified=" .. tostring(instance.adapter:GetClientInfo().isTarget548))
+            end
+        elseif event == "PLAYER_LOGOUT" then
+            instance:OnLogout()
+        end
+    end)
+
+    SLASH_AMIPLAYINGWITHBOTS1 = "/aipwb"
+    SlashCmdList["AMIPLAYINGWITHBOTS"] = function(msg)
+        instance:HandleSlashCommand(msg)
+    end
+end

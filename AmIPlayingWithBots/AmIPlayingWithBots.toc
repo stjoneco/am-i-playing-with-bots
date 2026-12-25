@@ -1,0 +1,19 @@
+## Interface: 50400
+## Title: Am I Playing With Bots?
+## Notes: Measures observable client-side realm activity and its statistical limits. Passive by default.
+## Author: stjoneco
+## Version: 0.1.0-alpha.1
+## SavedVariables: AmIPlayingWithBotsDB
+
+Localization\enUS.lua
+Core\Constants.lua
+Core\Utils.lua
+Core\Logger.lua
+Compatibility\Adapter548.lua
+Storage\Database.lua
+Core\Pipeline.lua
+Census\Stub.lua
+Collectors\PassiveBase.lua
+Analysis\Summary.lua
+UI\Dashboard.lua
+Core\Init.lua

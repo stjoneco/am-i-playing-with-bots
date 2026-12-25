@@ -1,0 +1,134 @@
+-- UI/Dashboard.lua
+-- Basic WoW 5.4.8 native dashboard window (plain Frame + SetBackdrop; NO BackdropTemplate).
+
+local _, ns = ...
+
+local Dashboard = {}
+ns.Dashboard = Dashboard
+
+local format = string.format
+local tinsert = table.insert
+
+local BACKDROP_SPEC = {
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true,
+    tileSize = 32,
+    edgeSize = 32,
+    insets = { left = 11, right = 12, top = 12, bottom = 11 },
+}
+
+function Dashboard.Create(app)
+    if type(CreateFrame) ~= "function" then
+        return nil
+    end
+
+    local L = ns.L
+    local frame = CreateFrame("Frame", "AmIPlayingWithBotsDashboard", UIParent)
+    frame:SetSize(460, 310)
+    frame:SetPoint("CENTER")
+    frame:SetBackdrop(BACKDROP_SPEC)
+    frame:SetBackdropColor(0, 0, 0, 0.9)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetClampedToScreen(true)
+    frame:Hide()
+
+    if type(UISpecialFrames) == "table" then
+        tinsert(UISpecialFrames, "AmIPlayingWithBotsDashboard")
+    end
+
+    local closeBtn = CreateFrame("Button", "AmIPlayingWithBotsDashboardClose", frame, "UIPanelCloseButton")
+    closeBtn:SetPoint("TOPRIGHT", -5, -5)
+
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -16)
+    title:SetText(L.ADDON_TITLE .. "  (" .. ns.Constants.ADDON_VERSION .. ")")
+
+    local banner = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    banner:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    banner:SetWidth(420)
+    banner:SetJustifyH("LEFT")
+    banner:SetText(L.DISCLAIMER_BANNER)
+
+    local statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    statusText:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -14)
+    statusText:SetWidth(420)
+    statusText:SetJustifyH("LEFT")
+
+    local statsText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    statsText:SetPoint("TOPLEFT", statusText, "BOTTOMLEFT", 0, -14)
+    statsText:SetWidth(420)
+    statsText:SetJustifyH("LEFT")
+
+    local noticeText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    noticeText:SetPoint("TOPLEFT", statsText, "BOTTOMLEFT", 0, -14)
+    noticeText:SetWidth(420)
+    noticeText:SetJustifyH("LEFT")
+    noticeText:SetText(L.NON_IDENTIFIABLE_NOTICE)
+
+    local toggleBtn = CreateFrame("Button", "AmIPlayingWithBotsToggleBtn", frame, "UIPanelButtonTemplate")
+    toggleBtn:SetSize(120, 24)
+    toggleBtn:SetPoint("BOTTOMLEFT", 18, 16)
+    toggleBtn:SetText(L.BTN_TOGGLE_PASSIVE)
+    toggleBtn:SetScript("OnClick", function()
+        app:TogglePassive()
+        frame:Refresh()
+    end)
+
+    local refreshBtn = CreateFrame("Button", "AmIPlayingWithBotsRefreshBtn", frame, "UIPanelButtonTemplate")
+    refreshBtn:SetSize(90, 24)
+    refreshBtn:SetPoint("LEFT", toggleBtn, "RIGHT", 8, 0)
+    refreshBtn:SetText(L.BTN_REFRESH)
+    refreshBtn:SetScript("OnClick", function()
+        frame:Refresh()
+    end)
+
+    local wipeBtn = CreateFrame("Button", "AmIPlayingWithBotsWipeBtn", frame, "UIPanelButtonTemplate")
+    wipeBtn:SetSize(95, 24)
+    wipeBtn:SetPoint("BOTTOMRIGHT", -18, 16)
+    wipeBtn:SetText(L.BTN_WIPE)
+    wipeBtn:SetScript("OnClick", function()
+        app.adapter:Print(L.MSG_WIPE_PROMPT)
+    end)
+
+    function frame:Refresh()
+        local client = app.adapter:GetClientInfo()
+        local passiveStatus = app.passive:IsEnabled() and L.STATUS_PASSIVE_RUNNING or L.STATUS_PASSIVE_PAUSED
+        local whoStatus = app.census:GetStatusText()
+        statusText:SetText(format(
+            "%s\n%s\nClient: %s (Interface %d, %s) | Realm: %s",
+            passiveStatus,
+            whoStatus,
+            tostring(client.version),
+            tonumber(client.tocVersion) or 0,
+            tostring(client.luaVersion),
+            tostring(app.realmKey)
+        ))
+
+        local summary = app.pipeline:Analyze()
+        local n = summary and summary.uniqueObserved or 0
+        local u = summary and summary.unknownObserved or 0
+        local obs = summary and summary.totalObservations or 0
+        statsText:SetText(format(
+            "Session Observations: %d | Unique Pseudonymized Entities: %d\nUnknown / Insufficiently Observed: %d (%s)\nHuman-Corroborated: %d | Automation-Anomaly: %d",
+            obs,
+            n,
+            u,
+            ns.Utils.FormatPercent(u, n),
+            summary and summary.humanCorroborated or 0,
+            summary and summary.automationAnomaly or 0
+        ))
+
+        noticeText:SetText((summary and summary.bounds and summary.bounds.notice) or L.NON_IDENTIFIABLE_NOTICE)
+    end
+
+    frame:SetScript("OnShow", function(self)
+        self:Refresh()
+    end)
+
+    return frame
+end

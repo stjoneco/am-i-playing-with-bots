@@ -1,0 +1,111 @@
+-- Core/Utils.lua
+-- Pure Lua 5.1 utility functions (no WoW API dependencies)
+
+local _, ns = ...
+
+local Utils = {}
+ns.Utils = Utils
+
+local floor = math.floor
+local byte = string.byte
+local format = string.format
+local tostring = tostring
+local type = type
+local pairs = pairs
+
+-- Trim leading/trailing whitespace (pure Lua 5.1)
+function Utils.Trim(s)
+    if type(s) ~= "string" then
+        return ""
+    end
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Shallow/deep copy for plain data tables (booleans, numbers, strings, nested tables)
+function Utils.DeepCopy(value, seen)
+    if type(value) ~= "table" then
+        return value
+    end
+    seen = seen or {}
+    if seen[value] then
+        return seen[value]
+    end
+    local copy = {}
+    seen[value] = copy
+    for k, v in pairs(value) do
+        local ck = Utils.DeepCopy(k, seen)
+        local cv = Utils.DeepCopy(v, seen)
+        copy[ck] = cv
+    end
+    return copy
+end
+
+-- Pure Lua 5.1 32-bit FNV-1a-inspired salted hash (no bit32 dependency)
+-- Produces deterministic 8-hex-char pseudonymous token: "p_<8hex>"
+function Utils.Pseudonymize(rawId, salt)
+    if type(rawId) ~= "string" or rawId == "" then
+        return nil
+    end
+    local s = (type(salt) == "string" and salt or "default-salt") .. ":" .. rawId
+    local hash = 2166136261
+    local mod32 = 4294967296
+    for i = 1, #s do
+        local b = byte(s, i)
+        -- Pure Lua 5.1 XOR-like mixing via polynomial + byte fold to avoid bit/bit32 portability issues
+        hash = (hash * 16777619 + b * 2654435761) % mod32
+    end
+    return format("p_%08x", floor(hash))
+end
+
+-- Generate a local non-cryptographic salt from clock/random state
+function Utils.GenerateSalt(nowEpoch, seedExtra)
+    local t = tonumber(nowEpoch) or 0
+    local extra = tostring(seedExtra or "")
+    local r1 = math.random(100000, 999999)
+    local r2 = math.random(100000, 999999)
+    local raw = format("%d:%s:%d:%d", floor(t), extra, r1, r2)
+    return Utils.Pseudonymize(raw, "aipwb-salt-v1") or "p_00000001"
+end
+
+-- Compute UTC-like hour bucket key ("YYYY-MM-DDTHH" or numeric hour index) from unix epoch
+function Utils.HourBucket(epochSeconds)
+    local t = tonumber(epochSeconds) or 0
+    if t < 0 then
+        t = 0
+    end
+    return floor(t / 3600)
+end
+
+-- Clamp a number between minVal and maxVal
+function Utils.Clamp(val, minVal, maxVal)
+    if type(val) ~= "number" then
+        return minVal
+    end
+    if val < minVal then
+        return minVal
+    end
+    if val > maxVal then
+        return maxVal
+    end
+    return val
+end
+
+-- Safe table count for associative tables
+function Utils.CountKeys(t)
+    if type(t) ~= "table" then
+        return 0
+    end
+    local n = 0
+    for _ in pairs(t) do
+        n = n + 1
+    end
+    return n
+end
+
+-- Format proportion as percentage string with explicit N/A on zero denominator
+function Utils.FormatPercent(numerator, denominator)
+    if type(numerator) ~= "number" or type(denominator) ~= "number" or denominator <= 0 then
+        return "N/A"
+    end
+    return format("%.1f%%", (numerator / denominator) * 100)
+end

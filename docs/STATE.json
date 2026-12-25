@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "Am I Playing With Bots?",
   "project_version": "0.1.0-alpha.1",
-  "current_phase": "gate_a_review",
-  "last_updated_utc": "2026-12-25T18:22:00Z",
+  "current_phase": "milestone_1_complete",
+  "last_updated_utc": "2026-12-25T18:52:00Z",
   "target_client": {
     "version": "5.4.8",
     "interface": 50400,
@@ -11,9 +11,9 @@
     "verification_status": "verified_against_framexml_source_pending_in_game"
   },
   "last_known_good": {
-    "commit": null,
+    "commit": "2cc0a25",
     "tag": null,
-    "verification_status": "not_established"
+    "verification_status": "mocked_lua51_passed_pending_in_game"
   },
   "completed": [
     "environment_inspection",
@@ -22,13 +22,14 @@
     "milestone_0_api_compatibility_matrix",
     "milestone_0_detection_matrix",
     "milestone_0_statistical_methodology",
-    "milestone_0_privacy_and_threat_model"
+    "milestone_0_privacy_and_threat_model",
+    "gate_a_approval",
+    "gate_b_approval",
+    "milestone_1_lua51_test_harness",
+    "milestone_1_addon_foundation_and_docs"
   ],
-  "in_progress": [
-    "gate_a_approval"
-  ],
+  "in_progress": [],
   "pending": [
-    "milestone_1_addon_foundation_and_test_harness",
     "milestone_2_policy_gated_census",
     "milestone_3_passive_collectors_and_history",
     "milestone_4_descriptive_bounds_and_sensitivity",
@@ -37,32 +38,32 @@
     "milestone_6_github_publication"
   ],
   "known_issues": [
-    "No standalone lua5.1, luajit, luacheck, or busted binaries currently installed on PATH; Python 3.12, Node.js, lua-language-server, and wow-548-addon-dev/scripts/check_addon.py are available.",
     "Direct HTTP fetch to whitemane.gg was blocked (HTTP 403) in the research sandbox; Whitemane's exact Discord rules on /who census addons remain unverified."
   ],
-  "blockers": [
-    "Awaiting maintainer approval at Gate A (Feasibility Verdict + Implementation Plan) and Gate B policy confirmation (active /who disabled by default)."
-  ],
+  "blockers": [],
   "unverified_assumptions": [
     "Live server-side /who throttling, cap (49 vs 50), and filter-token support on Whitemane Stormstout have not yet been tested in-game.",
     "Whitemane's internal Discord server policy on /who census addons is not publicly indexed.",
-    "The December 25, 2026 '40% bots' allegation on Stormstout has no publicly indexed primary source and remains an unverified hypothesis."
+    "The December 25, 2026 '40% bots' allegation on Stormstout has no publicly indexed primary source and remains an unverified hypothesis.",
+    "Passing mocked Lua 5.1 tests outside WoW does not prove in-game 5.4.8 compatibility; live client verification is pending."
   ],
   "test_status": {
-    "lint": "not_run",
-    "unit": "not_run",
-    "integration": "not_run",
+    "lint": "passed",
+    "unit": "passed",
+    "integration": "passed",
     "in_game": "not_run"
   },
   "next_action": {
-    "description": "Await maintainer approval at Gate A (and Gate B confirmation for policy-gated /who). Upon approval, proceed to Milestone 1 (Lua 5.1 test harness + modular addon foundation).",
+    "description": "Proceed to Milestone 2: implement policy-gated /who census scheduler (disabled by default, opt-in confirmation, conservative rate-limit, subdivision, deduplication, truncation/timeout/unresolved tracking) with full mocked edge-case tests.",
     "files": [
-      "AmIPlayingWithBots/AmIPlayingWithBots.toc",
-      "tests/"
+      "AmIPlayingWithBots/Census/",
+      "tests/unit/",
+      "tests/integration/"
     ],
     "acceptance_criteria": [
-      "Maintainer approves Feasibility Verdict and Implementation Plan (Gate A)",
-      "Maintainer confirms active /who census policy posture (Gate B: disabled by default, opt-in with confirmation)"
+      "Active /who remains disabled by default unless explicitly opted in",
+      "Mocked Lua 5.1 tests pass for empty, capped, truncated, duplicate, delayed/missing/malformed responses, disconnects, reloads, and turnover",
+      "check_addon.py and LuaLS pass with zero errors"
     ]
   }
 }
