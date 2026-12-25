@@ -23,7 +23,7 @@ test("Utils.Trim strips whitespace", function()
     assert(ns.Utils.Trim(nil) == "")
 end)
 
-test("Utils.Pseudonymize is deterministic with salt and hides raw ID", function()
+test("Utils.Pseudonymize is deterministic with salt, 53-bit safe, and hides raw ID", function()
     local p1 = ns.Utils.Pseudonymize("SecretPlayerName", "saltA")
     local p2 = ns.Utils.Pseudonymize("SecretPlayerName", "saltA")
     local p3 = ns.Utils.Pseudonymize("SecretPlayerName", "saltB")
@@ -31,6 +31,26 @@ test("Utils.Pseudonymize is deterministic with salt and hides raw ID", function(
     assert(p1 ~= p3, "Different salt must produce different pseudonym")
     assert(p1:match("^p_%x%x%x%x%x%x%x%x$"), "Expected p_<8hex>, got " .. tostring(p1))
     assert(not p1:find("Secret", 1, true), "Raw name must not appear in pseudonym")
+
+    -- ADV-002 regression: verify low collision rate over 5,000 distinct IDs under exact 53-bit DJB2
+    local seen = {}
+    local unique = 0
+    for i = 1, 5000 do
+        local h = ns.Utils.Pseudonymize("player" .. tostring(i) .. "-stormstout", "saltA")
+        if not seen[h] then
+            seen[h] = true
+            unique = unique + 1
+        end
+    end
+    assert(unique >= 4995, "Expected >= 4995 unique hashes out of 5000, got " .. tostring(unique))
+end)
+
+test("Utils.NormalizePlayerId canonicalizes name/realm and skips Unknown", function()
+    assert(ns.Utils.NormalizePlayerId("Thrall", "Stormstout") == "thrall-stormstout")
+    assert(ns.Utils.NormalizePlayerId("Thrall-Stormstout", "Stormstout") == "thrall-stormstout")
+    assert(ns.Utils.NormalizePlayerId("  THRALL ", "Stormstout") == "thrall-stormstout")
+    assert(ns.Utils.NormalizePlayerId("Unknown", "Stormstout") == nil)
+    assert(ns.Utils.NormalizePlayerId("", "Stormstout") == nil)
 end)
 
 test("Utils.FormatPercent handles zero denominator safely", function()

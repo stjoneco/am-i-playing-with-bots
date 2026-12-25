@@ -56,4 +56,4 @@ All 5.4.8 APIs below were verified directly against stock 5.4.8 Blizzard FrameXM
 ---
 
 ## 3. Portability & Adapter Strategy
-All WoW API calls live in `AmIPlayingWithBots/Compatibility/Adapter548.lua` (selected at load time via `GetBuildInfo()`). The analytical core (`Core/`, `Census/Scheduler.lua`, `Storage/`, `Analysis/`) depends **only** on standard Lua 5.1 + injected adapter callbacks (clock, hash/pseudonymizer, event bus, optional `/who` transport), allowing 100% standalone unit and integration testing outside WoW.
+All WoW API calls live in `AmIPlayingWithBots/Compatibility/Adapter548.lua` (selected at load time via `GetBuildInfo()`). The analytical core (`Core/`, `Census/WhoCensus.lua`, `Storage/`, `Analysis/`) depends **only** on standard Lua 5.1 + injected adapter callbacks (clock, hash/pseudonymizer, event bus, optional `/who` transport), allowing 100% standalone unit and integration testing outside WoW.

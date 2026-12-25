@@ -1,0 +1,78 @@
+name: Release — Package WoW 5.4.8 Addon ZIP
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lupa and run Lua 5.1 tests & hygiene checks before packaging
+        run: |
+          python -m pip install --upgrade pip lupa
+          python tests/run_tests.py
+          python -m json.tool docs/STATE.json > /dev/null
+          python - <<'EOF'
+          import glob, re, sys
+          forbidden = [
+              r"\bdofile\b", r"\bloadfile\b", r"\bio\.", r"\bos\.execute\b",
+              r"\bos\.remove\b", r"\bpackage\.", r"\bC_Timer\.", r"\bC_FriendList\b",
+              r"\bC_AuctionHouse\b", r"\bC_GuildInfo\b", r"\bCombatLogGetCurrentEventInfo\b",
+              r"\bBackdropTemplate\b", r"\bSOUNDKIT\b", r"\btable\.unpack\b", r"\bbit32\b",
+              r"\bNotifyInspect\b", r"\bSendChatMessage\b", r"\bInviteUnit\b",
+              r"\bGuildInvite\b", r"\bAddFriend\b", r"\bQueryAuctionItems\b",
+          ]
+          errors = []
+          for path in sorted(glob.glob("AmIPlayingWithBots/**/*.lua", recursive=True)):
+              text = open(path, encoding="utf-8").read()
+              code_only = "\n".join(line.split("--", 1)[0] for line in text.splitlines())
+              for pat in forbidden:
+                  if re.search(pat, code_only):
+                      errors.append(f"{path}: matched forbidden pattern {pat}")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("Release hygiene check passed.")
+          EOF
+
+      - name: Package clean Interface/AddOns ZIP
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="AmIPlayingWithBots-${TAG}.zip"
+          zip -r "${ZIP_NAME}" AmIPlayingWithBots/
+          python - <<EOF
+          import zipfile
+          with zipfile.ZipFile("${ZIP_NAME}") as zf:
+              names = zf.namelist()
+              assert "AmIPlayingWithBots/AmIPlayingWithBots.toc" in names
+              assert all(n.startswith("AmIPlayingWithBots/") for n in names)
+          print("Verified clean ZIP:", "${ZIP_NAME}", len(names), "entries")
+          EOF
+
+      - name: Upload release asset via built-in gh CLI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="AmIPlayingWithBots-${TAG}.zip"
+          PRERELEASE_FLAG=""
+          if [[ "${TAG}" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "${TAG}" "${ZIP_NAME}" \
+            --title "Am I Playing With Bots? ${TAG}" \
+            --notes-file CHANGELOG.md \
+            ${PRERELEASE_FLAG} || gh release upload "${TAG}" "${ZIP_NAME}" --clobber

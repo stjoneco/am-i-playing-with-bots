@@ -19,9 +19,12 @@
 | `Compatibility/Adapter548.lua` | Build/capability detection (`GetBuildInfo`), realm/faction/zone queries, `OnUpdate` timer scheduler (NO `C_Timer`). | WoW 5.4.8 (`50400`) |
 | `Storage/Database.lua` | Schema v1 defaults, validation, Gate B sanitization, corruption recovery, retention pruning, confirmed wipe + salt rotation. | None |
 | `Core/Pipeline.lua` | 8-stage pipeline: `Observation → Validation → Normalization → Deduplication → Storage → Aggregation → Analysis → Presentation`. | None |
-| `Census/Stub.lua` | Policy-gated `/who` census interface (disabled by default; full scheduler in Milestone 2). | Adapter-injected |
-| `Collectors/PassiveBase.lua` | Passive collector registry and event dispatcher (concrete collectors in Milestone 3). | Adapter-injected |
+| `Census/WhoCensus.lua` | Policy-gated `/who` census scheduler (disabled by default, opt-in, conservative rate limit, recursive subdivision, honest completeness). | Adapter-injected |
+| `Collectors/PassiveBase.lua` | Passive collector registry and lifecycle dispatcher. | Adapter-injected |
+| `Collectors/PassiveCollectors.lua` | 6 low-overhead passive collectors (`CLEU`, target/mouseover, aggregate public chat, guild roster, group/BG, on-browse AH) with canonicalized `name-realm` deduplication. | Adapter-injected |
 | `Analysis/Summary.lua` | Descriptive session summary & Manski (1990) observed-sample bounds (never drops `Unknown`). | None |
+| `Analysis/History.lua` | Time-windowed historical rollups, density-gated trends (`>= 6` hours), qualitative data quality, and privacy-safe aggregate JSON export. | None |
+| `Analysis/Sensitivity.lua` | Misclassification sensitivity bounds, Chao (1987) observable lower bound, and time-window-validated `W` vs `C` contextual comparison. | None |
 | `UI/Dashboard.lua` | Native 5.4.8 movable frame (`SetBackdrop`, `UIPanelCloseButton`, `UIPanelButtonTemplate`), live status & disclaimers. | WoW 5.4.8 FrameXML |
 | `Core/Init.lua` | Wires `ADDON_LOADED`, `PLAYER_LOGIN`, `PLAYER_LOGOUT`, and `/aipwb` slash commands. | Thin WoW bootstrap |
 

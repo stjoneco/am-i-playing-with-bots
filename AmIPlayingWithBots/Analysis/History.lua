@@ -28,6 +28,7 @@ function History.SummarizeRealm(realmBucket, nowEpoch, windowHours)
         maxHourlyUnique = nil,
         whoRuns = 0,
         whoCapped = 0,
+        whoUnresolved = 0,
         whoTimeouts = 0,
         bySource = {},
         categories = {
@@ -85,6 +86,7 @@ function History.SummarizeRealm(realmBucket, nowEpoch, windowHours)
         if type(b.whoScans) == "table" then
             out.whoRuns = out.whoRuns + (tonumber(b.whoScans.runs) or 0)
             out.whoCapped = out.whoCapped + (tonumber(b.whoScans.cappedQueries) or 0)
+            out.whoUnresolved = out.whoUnresolved + (tonumber(b.whoScans.unresolvedPartitions) or 0)
             out.whoTimeouts = out.whoTimeouts + (tonumber(b.whoScans.timeoutQueries) or 0)
         end
 
@@ -141,7 +143,7 @@ function History.ExportAggregateJSON(db, realmKey, nowEpoch)
     end
 
     return format(
-        '{"schemaVersion":%d,"addonVersion":%s,"realmKey":%s,"exportedAt":%d,"privacyNotice":"aggregate_only_no_character_names","disclaimer":%s,"hoursObserved":%d,"dataQuality":%s,"totalObservations":%d,"categories":{"human_corroborated":%d,"automation_anomaly":%d,"unknown":%d},"whoScans":{"runs":%d,"capped":%d,"timeouts":%d},"bySource":{%s},"hourly":[%s]}',
+        '{"schemaVersion":%d,"addonVersion":%s,"realmKey":%s,"exportedAt":%d,"privacyNotice":"aggregate_only_no_character_names","disclaimer":%s,"hoursObserved":%d,"dataQuality":%s,"totalObservations":%d,"categoryCharacterHours":{"human_corroborated":%d,"automation_anomaly":%d,"unknown":%d},"whoScans":{"runs":%d,"capped":%d,"unresolvedPartitions":%d,"timeouts":%d},"bySource":{%s},"hourly":[%s]}',
         (db and db.schemaVersion) or ns.Constants.SCHEMA_VERSION,
         jsonEscape((db and db.addonVersion) or ns.Constants.ADDON_VERSION),
         jsonEscape(realmKey or "Unknown"),
@@ -155,6 +157,7 @@ function History.ExportAggregateJSON(db, realmKey, nowEpoch)
         summary.categories.unknown,
         summary.whoRuns,
         summary.whoCapped,
+        summary.whoUnresolved,
         summary.whoTimeouts,
         tconcat(srcParts, ","),
         tconcat(bucketParts, ",")

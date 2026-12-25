@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "Am I Playing With Bots?",
   "project_version": "0.1.0-alpha.1",
-  "current_phase": "milestone_4_complete",
-  "last_updated_utc": "2026-12-25T19:03:00Z",
+  "current_phase": "gate_c_review",
+  "last_updated_utc": "2026-12-25T19:10:00Z",
   "target_client": {
     "version": "5.4.8",
     "interface": 50400,
@@ -11,7 +11,7 @@
     "verification_status": "verified_against_framexml_source_pending_in_game"
   },
   "last_known_good": {
-    "commit": "eb3b814",
+    "commit": "c44b09d",
     "tag": null,
     "verification_status": "mocked_lua51_passed_pending_in_game"
   },
@@ -29,18 +29,23 @@
     "milestone_1_addon_foundation_and_docs",
     "milestone_2_policy_gated_who_census",
     "milestone_3_passive_collectors_and_history",
-    "milestone_4_descriptive_bounds_and_sensitivity"
+    "milestone_4_descriptive_bounds_and_sensitivity",
+    "milestone_5_docs_workflows_and_adversarial_review"
   ],
-  "in_progress": [],
+  "in_progress": [
+    "gate_c_approval"
+  ],
   "pending": [
-    "milestone_5_testing_protocol_adversarial_review_and_release_prep",
-    "gate_c_approval",
-    "milestone_6_github_publication"
+    "milestone_6_github_publication",
+    "maintainer_in_game_548_verification"
   ],
   "known_issues": [
-    "Direct HTTP fetch to whitemane.gg was blocked (HTTP 403) in the research sandbox; Whitemane's exact Discord rules on /who census addons remain unverified."
+    "Direct HTTP fetch to whitemane.gg was blocked (HTTP 403) in the research sandbox; Whitemane's exact Discord rules on /who census addons remain unverified.",
+    "Subdivided /who class and race queries currently target enUS 5.4.8 class/race names."
   ],
-  "blockers": [],
+  "blockers": [
+    "Awaiting maintainer approval at Gate C before running gh repo create / git push / v0.1.0-alpha.1 pre-release."
+  ],
   "unverified_assumptions": [
     "Live server-side /who throttling, cap (49 vs 50), and filter-token support on Whitemane Stormstout have not yet been tested in-game.",
     "Whitemane's internal Discord server policy on /who census addons is not publicly indexed.",
@@ -54,21 +59,11 @@
     "in_game": "not_run"
   },
   "next_action": {
-    "description": "Proceed to Milestone 5: write user/testing/release docs, run independent adversarial-reviewer subagent, fix any blocking issues, add CI/release workflows, and stop at Gate C.",
-    "files": [
-      "README.md",
-      "LICENSE",
-      "docs/TESTING.md",
-      "docs/USER_GUIDE.md",
-      "docs/LIMITATIONS.md",
-      "docs/SELF_CRITIQUE.md",
-      ".github/workflows/"
-    ],
+    "description": "Await maintainer Gate C sign-off. Upon approval, execute Milestone 6: create public GitHub repo stjoneco/am-i-playing-with-bots, push main, set description/topics, and publish pre-release v0.1.0-alpha.1.",
+    "files": [],
     "acceptance_criteria": [
-      "Independent adversarial-reviewer audit completed and all release-blocking findings resolved",
-      "CI and release ZIP packaging tests pass",
-      "Secret/PII scan passes and docs/STATE.json validates",
-      "Stop at Gate C before gh repo create / git push"
+      "Maintainer approves Gate C pre-flight checklist and independent adversarial review sign-off",
+      "Verify stjoneco/am-i-playing-with-bots does not already exist before gh repo create"
     ]
   }
 }

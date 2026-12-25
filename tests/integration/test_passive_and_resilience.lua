@@ -24,9 +24,9 @@ test("1. All 6 passive collectors ingest safely without storing raw chat text or
     local ctrl = Mock.CreateEnv({ epoch = 1798220000, realm = "Stormstout", faction = "Alliance" })
     -- Enhance mock with unit, guild, group, BG, and AH responses
     ctrl.env.UnitIsPlayer = function(u) return u == "target" or u == "mouseover" end
-    ctrl.env.UnitGUID = function(u)
-        if u == "target" then return "0x0000000000000101" end
-        if u == "party1" then return "0x0000000000000105" end
+    ctrl.env.UnitName = function(u)
+        if u == "target" then return "TargetPlayer", nil end
+        if u == "party1" then return "PartyPlayer", "Stormstout" end
         return nil
     end
     ctrl.env.GetNumGuildMembers = function() return 2, 1, 1 end
@@ -80,6 +80,7 @@ test("2. Large dataset (15,000 observations across 12,000 entities) respects mem
     Mock.InstallGlobals(ctrl.env)
     -- Explicitly remove from _G as well (since Mock.InstallGlobals only copies non-nil keys)
     _G.UnitIsPlayer = nil
+    _G.UnitName = nil
     _G.UnitGUID = nil
     _G.GetNumGuildMembers = nil
     _G.GetGuildRosterInfo = nil
@@ -113,6 +114,7 @@ test("3. Clock changes (backwards jump, zero epoch, future jump) do not crash or
     Mock.InstallGlobals(ctrl.env)
     -- Explicitly remove from _G as well (since Mock.InstallGlobals only copies non-nil keys)
     _G.UnitIsPlayer = nil
+    _G.UnitName = nil
     _G.UnitGUID = nil
     _G.GetNumGuildMembers = nil
     _G.GetGuildRosterInfo = nil
@@ -140,6 +142,7 @@ test("4. Unsupported / missing WoW APIs degrade gracefully without Lua errors", 
     local ctrl = Mock.CreateEnv({ epoch = 1798220000 })
     -- Strip optional APIs to simulate missing/unsupported client functions
     ctrl.env.UnitIsPlayer = nil
+    ctrl.env.UnitName = nil
     ctrl.env.UnitGUID = nil
     ctrl.env.GetNumGuildMembers = nil
     ctrl.env.GetGuildRosterInfo = nil
@@ -149,6 +152,7 @@ test("4. Unsupported / missing WoW APIs degrade gracefully without Lua errors", 
     Mock.InstallGlobals(ctrl.env)
     -- Explicitly remove from _G as well (since Mock.InstallGlobals only copies non-nil keys)
     _G.UnitIsPlayer = nil
+    _G.UnitName = nil
     _G.UnitGUID = nil
     _G.GetNumGuildMembers = nil
     _G.GetGuildRosterInfo = nil
@@ -181,6 +185,66 @@ test("5. Corrupted SavedVariables recover safely on ADDON_LOADED", function()
     assert(_G.AmIPlayingWithBotsDB.schemaVersion == 1)
     assert(_G.AmIPlayingWithBotsDB.recoveryCount == 1)
     assert(_G.AmIPlayingWithBotsDB.settings.activeWhoEnabled == false)
+end)
+
+test("6. ADV-001 regression: same player across CLEU, target, chat, guild, group, BG, AH, and /who deduplicates to 1", function()
+    local ctrl = Mock.CreateEnv({ epoch = 1798220000, realm = "Stormstout", faction = "Alliance" })
+    ctrl.env.UnitIsPlayer = function() return true end
+    ctrl.env.UnitName = function() return "Thrall", nil end
+    ctrl.env.GetNumGuildMembers = function() return 1, 1, 1 end
+    ctrl.env.GetGuildRosterInfo = function() return "Thrall-Stormstout", "Member", 3, 90, "Shaman", "Shrine", "", "", true end
+    ctrl.env.GetNumGroupMembers = function() return 2 end
+    ctrl.env.IsInRaid = function() return false end
+    ctrl.env.GetNumBattlefieldScores = function() return 1 end
+    ctrl.env.GetBattlefieldScore = function() return "Thrall" end
+    ctrl.env.GetNumAuctionItems = function() return 1, 1 end
+    ctrl.env.GetAuctionItemInfo = function() return "Ore", nil, 1, 1, true, 1, nil, 1, 1, 2, 0, nil, nil, "Thrall" end
+    ctrl.SetWhoResponder(function() return { numWhos = 1, totalCount = 1, rows = { { name = "Thrall", level = 90 } } } end)
+
+    Mock.InstallGlobals(ctrl.env)
+    _G.AmIPlayingWithBotsDB = nil
+    local ns = AIPWB_LOAD_ADDON()
+    ctrl.FireEvent("ADDON_LOADED", "AmIPlayingWithBots")
+    ctrl.FireEvent("PLAYER_LOGIN")
+
+    ctrl.FireEvent("PLAYER_TARGET_CHANGED")
+    ctrl.FireEvent("COMBAT_LOG_EVENT_UNFILTERED", 1798220001, "SPELL_CAST_SUCCESS", false, "0x1", "Thrall", 0x511, 0, "0x2", "Dummy", 0xA28, 0)
+    ctrl.FireEvent("CHAT_MSG_CHANNEL", "hello", "Thrall")
+    ctrl.FireEvent("GUILD_ROSTER_UPDATE")
+    ctrl.FireEvent("GROUP_ROSTER_UPDATE")
+    ctrl.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    ctrl.FireEvent("AUCTION_ITEM_LIST_UPDATE")
+    ns.instance.census:ConfirmOptIn()
+    ns.instance.census:Start({ { minLevel = 90, maxLevel = 90 } })
+
+    local sum = ns.instance.pipeline:Analyze()
+    assert(sum.uniqueObserved == 1, "Same character across all 7 sources must deduplicate to 1, got " .. tostring(sum.uniqueObserved))
+end)
+
+test("7. ADV-004 & ADV-008 regression: PLAYER_LOGIN refreshes faction & wipe confirm clears PassiveCollectors RAM", function()
+    local ctrl = Mock.CreateEnv({ epoch = 1798220000, realm = "Stormstout", faction = "Horde" })
+    local loginReady = false
+    ctrl.env.UnitFactionGroup = function()
+        if not loginReady then return nil end
+        return "Horde", "Horde"
+    end
+    Mock.InstallGlobals(ctrl.env)
+    _G.AmIPlayingWithBotsDB = nil
+    local ns = AIPWB_LOAD_ADDON()
+
+    ctrl.FireEvent("ADDON_LOADED", "AmIPlayingWithBots")
+    assert(ns.instance.faction == "UnknownFaction")
+
+    loginReady = true
+    ctrl.FireEvent("PLAYER_LOGIN")
+    assert(ns.instance.faction == "Horde", "PLAYER_LOGIN must refresh faction")
+    assert(ns.instance.census.faction == "Horde", "PLAYER_LOGIN must update census faction")
+
+    ctrl.FireEvent("CHAT_MSG_CHANNEL", "hi", "Someone")
+    assert(ns.instance.passiveCollectors:GetChatStats().messages == 1)
+    _G.SlashCmdList["AMIPLAYINGWITHBOTS"]("wipe confirm")
+    assert(ns.instance.passiveCollectors:GetChatStats().messages == 0, "wipe confirm must reset chatStats")
+    assert(ns.instance.passiveCollectors.cacheCount == 0, "wipe confirm must clear lastSeenCache")
 end)
 
 return { passed = passed, failed = failed, errors = errors }

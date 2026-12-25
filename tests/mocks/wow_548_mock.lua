@@ -73,6 +73,11 @@ function Mock.CreateEnv(opts)
         function f:StartMoving() end
         function f:StopMovingOrSizing() end
         function f:SetText(t) self.text = tostring(t or "") end
+        function f:GetText() return self.text end
+        function f:SetMultiLine() end
+        function f:SetAutoFocus() end
+        function f:SetFontObject() end
+        function f:HighlightText() end
         function f:RegisterEvent(ev) self.events[ev] = true end
         function f:UnregisterEvent(ev) self.events[ev] = nil end
         function f:SetScript(kind, fn) self.scripts[kind] = fn end

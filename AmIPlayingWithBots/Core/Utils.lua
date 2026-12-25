@@ -40,19 +40,42 @@ function Utils.DeepCopy(value, seen)
     return copy
 end
 
--- Pure Lua 5.1 32-bit FNV-1a-inspired salted hash (no bit32 dependency)
+-- Canonicalize a player identifier across all collectors (CLEU, mouseover, chat, guild, AH, /who)
+-- Returns lowercase "name-realm", or nil if empty/transient "Unknown".
+function Utils.NormalizePlayerId(rawName, defaultRealm)
+    if type(rawName) ~= "string" then
+        return nil
+    end
+    local clean = Utils.Trim(rawName)
+    if clean == "" then
+        return nil
+    end
+    local lowerClean = string.lower(clean)
+    if lowerClean == "unknown" or lowerClean == "unknown entity" then
+        return nil
+    end
+    if lowerClean:find("-", 1, true) then
+        return lowerClean
+    end
+    local realm = Utils.Trim(defaultRealm or "")
+    if realm ~= "" then
+        return lowerClean .. "-" .. string.lower(realm)
+    end
+    return lowerClean
+end
+
+-- Exact 53-bit-safe Lua 5.1 DJB2 salted 32-bit hash (max intermediate ~1.42e11 << 2^53)
 -- Produces deterministic 8-hex-char pseudonymous token: "p_<8hex>"
 function Utils.Pseudonymize(rawId, salt)
     if type(rawId) ~= "string" or rawId == "" then
         return nil
     end
     local s = (type(salt) == "string" and salt or "default-salt") .. ":" .. rawId
-    local hash = 2166136261
+    local hash = 5381
     local mod32 = 4294967296
     for i = 1, #s do
         local b = byte(s, i)
-        -- Pure Lua 5.1 XOR-like mixing via polynomial + byte fold to avoid bit/bit32 portability issues
-        hash = (hash * 16777619 + b * 2654435761) % mod32
+        hash = (hash * 33 + b) % mod32
     end
     return format("p_%08x", floor(hash))
 end

@@ -82,9 +82,12 @@ function WhoCensus.SubdividePartition(part, faction)
         end
         return children
     end
-    -- Step 3: split single level + class by faction race
+    -- Step 3: split single level + class by faction race (skip if Neutral / unknown faction)
     if not part.raceName then
-        local races = WhoCensus.RACES_BY_FACTION_548[faction] or WhoCensus.RACES_BY_FACTION_548.Alliance
+        local races = WhoCensus.RACES_BY_FACTION_548[faction]
+        if not races then
+            return nil
+        end
         local children = {}
         for _, r in ipairs(races) do
             tinsert(children, {
@@ -231,6 +234,7 @@ function WhoCensus.New(opts)
             hourBucket.whoScans.runs = (hourBucket.whoScans.runs or 0) + 1
             hourBucket.whoScans.okQueries = (hourBucket.whoScans.okQueries or 0) + run.okQueries
             hourBucket.whoScans.cappedQueries = (hourBucket.whoScans.cappedQueries or 0) + run.cappedQueries
+            hourBucket.whoScans.unresolvedPartitions = (hourBucket.whoScans.unresolvedPartitions or 0) + run.unresolvedPartitions
             hourBucket.whoScans.timeoutQueries = (hourBucket.whoScans.timeoutQueries or 0) + run.timeoutQueries
         end
 
@@ -318,9 +322,9 @@ function WhoCensus.New(opts)
     -- Handle WHO_LIST_UPDATE event
     function self:OnWhoListUpdate()
         if not self.inFlight or not self.currentRun then
-            -- Unsolicited WHO_LIST_UPDATE (e.g., user ran /who manually or stale late server reply)
-            if self.lastRun then
-                self.lastRun.contradictoryResponses = (self.lastRun.contradictoryResponses or 0) + 1
+            -- Unsolicited WHO_LIST_UPDATE (e.g., user ran /who manually); never retroactively mutate lastRun
+            if self.logger then
+                self.logger:Debug("Ignored unsolicited WHO_LIST_UPDATE (no census query in flight).")
             end
             return false, "no_query_in_flight"
         end
@@ -366,25 +370,29 @@ function WhoCensus.New(opts)
                 if lvl ~= nil and (lvl < 1 or lvl > 90) then
                     self.currentRun.malformedRows = self.currentRun.malformedRows + 1
                 else
-                    local cleanName = ns.Utils.Trim(row.name)
-                    local pid = ns.Utils.Pseudonymize(cleanName .. "-" .. self.realmName, salt)
-                    if pid then
-                        if self.currentRun.seen[pid] then
-                            self.currentRun.duplicateHits = self.currentRun.duplicateHits + 1
-                        else
-                            self.currentRun.seen[pid] = true
-                            self.currentRun.uniqueCount = self.currentRun.uniqueCount + 1
+                    local canonicalId = ns.Utils.NormalizePlayerId(row.name, self.realmName)
+                    if not canonicalId then
+                        self.currentRun.malformedRows = self.currentRun.malformedRows + 1
+                    else
+                        local pid = ns.Utils.Pseudonymize(canonicalId, salt)
+                        if pid then
+                            if self.currentRun.seen[pid] then
+                                self.currentRun.duplicateHits = self.currentRun.duplicateHits + 1
+                            else
+                                self.currentRun.seen[pid] = true
+                                self.currentRun.uniqueCount = self.currentRun.uniqueCount + 1
+                            end
                         end
-                    end
-                    -- Feed into pipeline as UNKNOWN (never infer human/bot from /who alone)
-                    if self.pipeline then
-                        self.pipeline:Ingest({
-                            source = C.SOURCE_WHO_CENSUS,
-                            rawId = cleanName .. "-" .. self.realmName,
-                            timestamp = now,
-                            category = C.CATEGORY_UNKNOWN,
-                            zone = type(row.zone) == "string" and row.zone or nil,
-                        })
+                        -- Feed into pipeline as UNKNOWN (never infer human/bot from /who alone)
+                        if self.pipeline then
+                            self.pipeline:Ingest({
+                                source = C.SOURCE_WHO_CENSUS,
+                                rawId = canonicalId,
+                                timestamp = now,
+                                category = C.CATEGORY_UNKNOWN,
+                                zone = type(row.zone) == "string" and row.zone or nil,
+                            })
+                        end
                     end
                 end
             end

@@ -1,0 +1,71 @@
+name: CI — Lua 5.1 Tests & Hygiene
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lupa (Lua 5.1 runtime)
+        run: python -m pip install --upgrade pip lupa
+
+      - name: Validate docs/STATE.json
+        run: python -m json.tool docs/STATE.json > /dev/null
+
+      - name: Run Lua 5.1 unit & integration test suite
+        run: python tests/run_tests.py
+
+      - name: Check WoW 5.4.8 sandbox hygiene & forbidden APIs
+        run: |
+          python - <<'EOF'
+          import glob, re, sys
+
+          forbidden = [
+              r"\bdofile\b", r"\bloadfile\b", r"\bio\.", r"\bos\.execute\b",
+              r"\bos\.remove\b", r"\bpackage\.", r"\bC_Timer\.", r"\bC_FriendList\b",
+              r"\bC_AuctionHouse\b", r"\bC_GuildInfo\b", r"\bCombatLogGetCurrentEventInfo\b",
+              r"\bBackdropTemplate\b", r"\bSOUNDKIT\b", r"\btable\.unpack\b", r"\bbit32\b",
+              r"\bNotifyInspect\b", r"\bSendChatMessage\b", r"\bInviteUnit\b",
+              r"\bGuildInvite\b", r"\bAddFriend\b", r"\bQueryAuctionItems\b",
+          ]
+          errors = []
+          for path in sorted(glob.glob("AmIPlayingWithBots/**/*.lua", recursive=True)):
+              text = open(path, encoding="utf-8").read()
+              # Strip Lua single-line comments before scanning
+              code_only = "\n".join(line.split("--", 1)[0] for line in text.splitlines())
+              for pat in forbidden:
+                  if re.search(pat, code_only):
+                      errors.append(f"{path}: matched forbidden pattern {pat}")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("Sandbox & 5.4.8 API hygiene check passed.")
+          EOF
+
+      - name: Verify release ZIP layout
+        run: |
+          zip -r /tmp/AmIPlayingWithBots-ci-test.zip AmIPlayingWithBots/
+          python - <<'EOF'
+          import zipfile, sys
+          with zipfile.ZipFile("/tmp/AmIPlayingWithBots-ci-test.zip") as zf:
+              names = zf.namelist()
+              assert "AmIPlayingWithBots/AmIPlayingWithBots.toc" in names, "Missing top-level .toc in ZIP"
+              for n in names:
+                  assert n.startswith("AmIPlayingWithBots/"), f"Unexpected root entry: {n}"
+          print(f"Release ZIP layout verified ({len(names)} entries).")
+          EOF

@@ -1,0 +1,11 @@
+# LIMITATIONS.md — Scientific, Technical & Epistemic Limitations
+
+This addon is designed to be honest about what it **cannot** do. Please read these limitations before interpreting any output.
+
+1. **No Ground Truth on Humanity or Botting:** A WoW 5.4.8 Lua addon runs inside a restricted sandbox. It cannot read other players' world coordinates (`GetPlayerMapPosition` works only for self/party/raid), cannot see keyboard/mouse input, cannot inspect client memory, and cannot see server internals.
+2. **Server-Side Playerbots Can Mimic Passive Signals:** Open-source emulator bot frameworks (`mod-playerbots`, `cmangos/playerbots`, or custom 5.4.8 ports) instantiate real `Player` entities that appear in `/who`, spawn in zones, emit genuine combat log events, join guilds, use the Auction House, and can post scripted chat.
+3. **Server Controls Both Website Counters and `/who`:** A private server controls its own website population counter (`C`) and its own `HandleWhoOpcode` (`/who` responses). Comparing `W` to `C` cannot independently prove or disprove server-side manipulation.
+4. **High False-Positive Risk for Legitimate Players:** AFK players, bank alts, AH traders using TradeSkillMaster/Auctionator, quiet soloers, roleplayers, multiboxers, international/off-peak players, accessibility-tool users, and repetitive farmers all resemble simplistic "bot heuristics."
+5. **Local Convenience Sampling Bias:** Passive observations (`V`) reflect only the zones, channels, groups, and times of day *you* play in—not a random sample of the realm. Collecting more hours of local data does not remove selection bias (Meng 2018).
+6. **`/who` Truncation, Turnover & Locale Scope:** Standard `/who` responses cap at 49–50 results. Even with recursive subdivision, crowded level-90 class/race combinations can remain unresolved, and players log in/out during multi-minute scans. Subdivided class/race queries currently target `enUS` client class/race names and may not match on non-English 5.4.8 clients. Concurrent `/who` addons may also interfere with `WHO_LIST_UPDATE`.
+7. **Mocked Tests ≠ In-Game Verification:** Local Lua 5.1 tests verify logic and syntax under mocks, not live server throttling, custom private-server patches, or FrameXML rendering.

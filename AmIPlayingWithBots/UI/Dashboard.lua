@@ -144,7 +144,7 @@ function Dashboard.Create(app)
         local u = summary and summary.unknownObserved or 0
         local obs = summary and summary.totalObservations or 0
         statsText:SetText(format(
-            "Session Observations: %d | Unique Pseudonymized Entities: %d\nUnknown / Insufficiently Observed: %d (%s)\nHuman-Corroborated: %d | Automation-Anomaly: %d\nHistory: %d hr(s) | Data Quality: %s",
+            "Session Observations: %d | Unique Pseudonymized Entities: %d\nUnknown / Insufficiently Observed: %d (%s)\nHuman-Corroborated: %d | Automation-Anomaly: %d (no auto-classifier in v0.1)\nHistory: %d hr(s) | Data Quality: %s",
             obs,
             n,
             u,
@@ -163,4 +163,51 @@ function Dashboard.Create(app)
     end)
 
     return frame
+end
+
+-- Copyable EditBox popup for privacy-safe aggregate JSON export (Ctrl+C in WoW 5.4.8)
+local exportFrame = nil
+function Dashboard.ShowExport(jsonStr)
+    if type(CreateFrame) ~= "function" then
+        return nil
+    end
+    if not exportFrame then
+        local f = CreateFrame("Frame", "AmIPlayingWithBotsExportFrame", UIParent)
+        f:SetSize(480, 180)
+        f:SetPoint("CENTER")
+        f:SetBackdrop(BACKDROP_SPEC)
+        f:SetBackdropColor(0, 0, 0, 0.95)
+        f:EnableMouse(true)
+        f:SetMovable(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        f:SetClampedToScreen(true)
+
+        if type(UISpecialFrames) == "table" then
+            tinsert(UISpecialFrames, "AmIPlayingWithBotsExportFrame")
+        end
+
+        local closeBtn = CreateFrame("Button", "AmIPlayingWithBotsExportClose", f, "UIPanelCloseButton")
+        closeBtn:SetPoint("TOPRIGHT", -5, -5)
+
+        local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        header:SetPoint("TOPLEFT", 18, -16)
+        header:SetText("Privacy-Safe Aggregate Export (Press Ctrl+C to copy; zero character names)")
+
+        local eb = CreateFrame("EditBox", "AmIPlayingWithBotsExportEditBox", f)
+        eb:SetSize(440, 110)
+        eb:SetPoint("TOPLEFT", 18, -42)
+        eb:SetMultiLine(true)
+        eb:SetAutoFocus(true)
+        eb:SetFontObject("GameFontHighlightSmall")
+        eb:SetScript("OnEscapePressed", function() f:Hide() end)
+        f.editBox = eb
+
+        exportFrame = f
+    end
+    exportFrame.editBox:SetText(tostring(jsonStr or ""))
+    exportFrame.editBox:HighlightText()
+    exportFrame:Show()
+    return exportFrame
 end

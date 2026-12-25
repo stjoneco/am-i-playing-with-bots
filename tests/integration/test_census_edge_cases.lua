@@ -62,6 +62,7 @@ test("1. Empty results complete cleanly with W=0 and FriendsFrame restored", fun
     assert(s.run.uniqueCount == 0)
     assert(s.run.okQueries == 1)
     assert(ctrl.whoState.friendsWhoRegistered == true, "FriendsFrame WHO_LIST_UPDATE must be restored")
+    assert(ctrl.whoState.toUI == 0, "ADV-003: SetWhoToUI must be restored to 0")
 end)
 
 test("2. Exactly capped (49) and truncated (totalCount > numWhos) trigger subdivision and track unresolved leaf", function()
@@ -152,10 +153,11 @@ test("5. Contradictory metadata & malformed rows are counted without crashing", 
     assert(s.run.malformedRows == 4, "Expected 4 malformed rows (3 invalid + 1 missing 5th row), got " .. tostring(s.run.malformedRows))
     assert(s.run.contradictoryResponses >= 1, "Must detect contradictory numWhos > totalCount")
 
-    -- Unsolicited WHO_LIST_UPDATE when idle
+    -- Unsolicited WHO_LIST_UPDATE when idle must be ignored WITHOUT mutating lastRun (ADV-003)
+    local beforeContradict = app.census.lastRun.contradictoryResponses
     local ok, reason = app.census:OnWhoListUpdate()
     assert(ok == false and reason == "no_query_in_flight")
-    assert(app.census.lastRun.contradictoryResponses >= 2)
+    assert(app.census.lastRun.contradictoryResponses == beforeContradict, "Idle WHO_LIST_UPDATE must not retroactively corrupt lastRun")
 end)
 
 test("6. Pause/resume and disconnect/reload (PLAYER_LOGOUT) handle mid-scan state honestly", function()

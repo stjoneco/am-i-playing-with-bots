@@ -67,21 +67,51 @@ function PassiveCollectors.New(opts)
         return true
     end
 
-    local function ingestSafe(source, rawId, now, zone)
-        if not self.pipeline or type(rawId) ~= "string" or rawId == "" then
+    local function getDefaultRealm()
+        if self.pipeline and self.pipeline.realmName then
+            return self.pipeline.realmName
+        end
+        if self.adapter then
+            local _, realmName = self.adapter:GetRealmKey()
+            return realmName
+        end
+        return ""
+    end
+
+    local function ingestSafe(source, rawName, now, zone)
+        if not self.pipeline then
             return false
         end
-        if not shouldAccept(source .. ":" .. rawId, now) then
+        local canonicalId = ns.Utils.NormalizePlayerId(rawName, getDefaultRealm())
+        if not canonicalId then
+            return false
+        end
+        local salt = (self.pipeline.db and self.pipeline.db.salt) or "default-salt"
+        local pid = ns.Utils.Pseudonymize(canonicalId, salt)
+        if not pid or not shouldAccept(source .. ":" .. pid, now) then
             return false
         end
         local ok = self.pipeline:Ingest({
             source = source,
-            rawId = rawId,
+            rawId = canonicalId,
             timestamp = now,
             category = C.CATEGORY_UNKNOWN, -- Passive sighting alone never proves human/bot
             zone = zone,
         })
         return ok
+    end
+
+    function self:Reset()
+        self.lastSeenCache = {}
+        self.cacheCount = 0
+        self.lastGuildScan = -999
+        self.lastGroupScan = -999
+        self.chatStats = {
+            messages = 0,
+            shortMsgs = 0,
+            mediumMsgs = 0,
+            longMsgs = 0,
+        }
     end
 
     function self:SetEnabled(enabled)
@@ -91,34 +121,35 @@ function PassiveCollectors.New(opts)
     -- 1. World encounters (natural target / mouseover only; never NotifyInspect)
     function self:HandleUnitEncounter(unit)
         local env = self.adapter and self.adapter.env
-        if not env or type(env.UnitIsPlayer) ~= "function" or type(env.UnitGUID) ~= "function" then
+        if not env or type(env.UnitIsPlayer) ~= "function" or type(env.UnitName) ~= "function" then
             return 0
         end
         if not env.UnitIsPlayer(unit) then
             return 0
         end
-        local guid = env.UnitGUID(unit)
-        if type(guid) ~= "string" or guid == "" then
+        local name, realm = env.UnitName(unit)
+        if type(name) ~= "string" or name == "" then
             return 0
         end
+        local fullName = (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
         local now = self.adapter:GetEpochTime()
         local zone = self.adapter:GetZoneName()
-        return ingestSafe(C.SOURCE_WORLD_ENCOUNTER, guid, now, zone) and 1 or 0
+        return ingestSafe(C.SOURCE_WORLD_ENCOUNTER, fullName, now, zone) and 1 or 0
     end
 
     -- 2. Combat log (5.4.8 11-arg OnEvent varargs; NO CombatLogGetCurrentEventInfo)
     function self:HandleCombatLog(...)
-        local _, _, _, sourceGUID, _, sourceFlags, _, destGUID, _, destFlags = ...
+        local _, _, _, _, sourceName, sourceFlags, _, _, destName, destFlags = ...
         local count = 0
         local now = self.adapter:GetEpochTime()
         local zone = self.adapter:GetZoneName()
-        if type(sourceGUID) == "string" and sourceGUID ~= "" and IsPlayerCombatFlag(sourceFlags) then
-            if ingestSafe(C.SOURCE_COMBAT_LOG, sourceGUID, now, zone) then
+        if type(sourceName) == "string" and sourceName ~= "" and IsPlayerCombatFlag(sourceFlags) then
+            if ingestSafe(C.SOURCE_COMBAT_LOG, sourceName, now, zone) then
                 count = count + 1
             end
         end
-        if type(destGUID) == "string" and destGUID ~= "" and IsPlayerCombatFlag(destFlags) then
-            if ingestSafe(C.SOURCE_COMBAT_LOG, destGUID, now, zone) then
+        if type(destName) == "string" and destName ~= "" and IsPlayerCombatFlag(destFlags) then
+            if ingestSafe(C.SOURCE_COMBAT_LOG, destName, now, zone) then
                 count = count + 1
             end
         end
@@ -173,7 +204,7 @@ function PassiveCollectors.New(opts)
     -- 5. Group / Battleground activity (passive listener)
     function self:HandleGroupRoster()
         local env = self.adapter and self.adapter.env
-        if not env or type(env.GetNumGroupMembers) ~= "function" or type(env.UnitGUID) ~= "function" then
+        if not env or type(env.GetNumGroupMembers) ~= "function" or type(env.UnitName) ~= "function" then
             return 0
         end
         local now = self.adapter:GetEpochTime()
@@ -190,9 +221,10 @@ function PassiveCollectors.New(opts)
         local added = 0
         for i = 1, maxUnits do
             local unit = prefix .. tostring(i)
-            local guid = env.UnitGUID(unit)
-            if type(guid) == "string" and guid ~= "" then
-                if ingestSafe(C.SOURCE_GROUP_ACTIVITY, guid, now, nil) then
+            local name, realm = env.UnitName(unit)
+            if type(name) == "string" and name ~= "" then
+                local fullName = (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
+                if ingestSafe(C.SOURCE_GROUP_ACTIVITY, fullName, now, nil) then
                     added = added + 1
                 end
             end

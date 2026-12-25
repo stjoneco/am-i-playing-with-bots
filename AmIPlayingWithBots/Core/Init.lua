@@ -150,6 +150,26 @@ function App.New(adapter)
         self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] " .. ns.L.NON_IDENTIFIABLE_NOTICE)
     end
 
+    function self:RefreshPlayerContext()
+        if not self.initialized or not self.adapter then
+            return
+        end
+        local realmKey, realmName, faction = self.adapter:GetRealmKey()
+        self.realmKey = realmKey
+        self.realmName = realmName
+        self.faction = faction
+        if self.pipeline then
+            self.pipeline.realmKey = realmKey
+            self.pipeline.realmName = realmName
+            self.pipeline.faction = faction
+        end
+        if self.census then
+            self.census.realmKey = realmKey
+            self.census.realmName = realmName
+            self.census.faction = faction
+        end
+    end
+
     function self:PrintHelp()
         local L = ns.L
         self.adapter:Print(L.CMD_HELP_HEADER)
@@ -158,6 +178,7 @@ function App.New(adapter)
         self.adapter:Print(L.CMD_HELP_STOP)
         self.adapter:Print(L.CMD_HELP_STATUS)
         self.adapter:Print(L.CMD_HELP_HISTORY)
+        self.adapter:Print(L.CMD_HELP_BOUNDS)
         self.adapter:Print(L.CMD_HELP_EXPORT)
         self.adapter:Print(L.CMD_HELP_CENSUS)
         self.adapter:Print(L.CMD_HELP_DEBUG)
@@ -228,8 +249,12 @@ function App.New(adapter)
             return ""
         end
         local jsonStr = ns.History.ExportAggregateJSON(self.db, self.realmKey, self.adapter:GetEpochTime())
-        self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] Privacy-safe aggregate export (zero character names):")
-        self.adapter:Print(jsonStr)
+        if ns.Dashboard and type(ns.Dashboard.ShowExport) == "function" and type(CreateFrame) == "function" then
+            ns.Dashboard.ShowExport(jsonStr)
+        else
+            self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] Privacy-safe aggregate export (zero character names):")
+            self.adapter:Print(jsonStr)
+        end
         return jsonStr
     end
 
@@ -280,6 +305,9 @@ function App.New(adapter)
             end
             self.pipeline.db = self.db
             self.pipeline:ResetSession(now)
+            if self.passiveCollectors and type(self.passiveCollectors.Reset) == "function" then
+                self.passiveCollectors:Reset()
+            end
             self.census:Stop("wiped")
             self.census.db = self.db
             self.census.lastRun = nil
@@ -343,7 +371,8 @@ if type(CreateFrame) == "function" then
             _G.AmIPlayingWithBotsDB = instance:Initialize(_G.AmIPlayingWithBotsDB)
         elseif event == "PLAYER_LOGIN" then
             if instance.initialized then
-                instance.logger:Debug("PLAYER_LOGIN fired; build verified=" .. tostring(instance.adapter:GetClientInfo().isTarget548))
+                instance:RefreshPlayerContext()
+                instance.logger:Debug("PLAYER_LOGIN fired; build verified=" .. tostring(instance.adapter:GetClientInfo().isTarget548) .. ", realmKey=" .. tostring(instance.realmKey))
             end
         elseif event == "WHO_LIST_UPDATE" then
             if instance.initialized and instance.census then

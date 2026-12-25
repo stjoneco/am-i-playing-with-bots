@@ -136,13 +136,18 @@ function Pipeline.New(opts)
             self.session.hourEntities[norm.hourIndex] = hMap
         end
         local isNewHourEntity = (hMap[pid] == nil)
+        local upgradedHourFrom = nil
         if isNewHourEntity then
+            hMap[pid] = norm.category
+        elseif hMap[pid] == ns.Constants.CATEGORY_UNKNOWN and norm.category ~= ns.Constants.CATEGORY_UNKNOWN then
+            upgradedHourFrom = hMap[pid]
             hMap[pid] = norm.category
         end
 
         return {
             isNewSessionEntity = isNewSessionEntity,
             isNewHourEntity = isNewHourEntity,
+            upgradedHourFrom = upgradedHourFrom,
             prevCategory = prevCategory,
         }
     end
@@ -164,6 +169,9 @@ function Pipeline.New(opts)
 
         if dedup.isNewHourEntity then
             hourBucket.uniqueCount = (hourBucket.uniqueCount or 0) + 1
+            hourBucket.categories[norm.category] = (hourBucket.categories[norm.category] or 0) + 1
+        elseif dedup.upgradedHourFrom then
+            hourBucket.categories[dedup.upgradedHourFrom] = math.max(0, (hourBucket.categories[dedup.upgradedHourFrom] or 1) - 1)
             hourBucket.categories[norm.category] = (hourBucket.categories[norm.category] or 0) + 1
         end
         self.db.updatedAt = norm.timestamp

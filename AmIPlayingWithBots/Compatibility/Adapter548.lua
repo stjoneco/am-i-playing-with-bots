@@ -191,6 +191,9 @@ function Adapter548.New(env)
     end
 
     function self:RestoreFriendsWhoUI()
+        if type(self.env.SetWhoToUI) == "function" then
+            pcall(self.env.SetWhoToUI, 0)
+        end
         local ff = self.env.FriendsFrame
         if ff and type(ff.RegisterEvent) == "function" then
             pcall(ff.RegisterEvent, ff, "WHO_LIST_UPDATE")
