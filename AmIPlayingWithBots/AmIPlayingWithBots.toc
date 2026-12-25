@@ -17,5 +17,6 @@ Collectors\PassiveBase.lua
 Collectors\PassiveCollectors.lua
 Analysis\Summary.lua
 Analysis\History.lua
+Analysis\Sensitivity.lua
 UI\Dashboard.lua
 Core\Init.lua

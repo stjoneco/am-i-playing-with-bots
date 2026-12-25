@@ -246,6 +246,23 @@ function App.New(adapter)
             self:PrintStatus()
         elseif cmd == "history" then
             self:PrintHistory()
+        elseif cmd == "bounds" then
+            local sum = self.pipeline:Analyze()
+            local sens = ns.Sensitivity.ComputeBounds(
+                sum.humanCorroborated, sum.automationAnomaly, sum.unknownObserved,
+                { fpRate = 0.25, fnRate = 0.25 }
+            )
+            if sens.n == 0 then
+                self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] No observations yet. " .. sens.notice)
+            else
+                self.adapter:Print(format(
+                    "[%s Bounds] N=%d (H=%d, B=%d, U=%d [%.1f%% unknown]) | Manski=[%.1f%%, %.1f%%] | 25%%-error Sensitivity=[%.1f%%, %.1f%%]",
+                    ns.L.ADDON_SHORT, sens.n, sens.h, sens.b, sens.u, sens.unknownShare * 100,
+                    sens.humanLower * 100, sens.humanUpper * 100,
+                    sens.adjustedHumanLower * 100, sens.adjustedHumanUpper * 100
+                ))
+                self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] " .. sens.notice)
+            end
         elseif cmd == "export" then
             self:ExportAggregate()
         elseif cmd == "census" or cmd:sub(1, 7) == "census " then
