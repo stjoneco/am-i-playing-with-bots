@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "Am I Playing With Bots?",
   "project_version": "0.1.0-alpha.1",
-  "current_phase": "milestone_1_complete",
-  "last_updated_utc": "2026-12-25T18:52:00Z",
+  "current_phase": "milestone_2_complete",
+  "last_updated_utc": "2026-12-25T18:56:00Z",
   "target_client": {
     "version": "5.4.8",
     "interface": 50400,
@@ -11,7 +11,7 @@
     "verification_status": "verified_against_framexml_source_pending_in_game"
   },
   "last_known_good": {
-    "commit": "2cc0a25",
+    "commit": "07e49b6",
     "tag": null,
     "verification_status": "mocked_lua51_passed_pending_in_game"
   },
@@ -26,11 +26,11 @@
     "gate_a_approval",
     "gate_b_approval",
     "milestone_1_lua51_test_harness",
-    "milestone_1_addon_foundation_and_docs"
+    "milestone_1_addon_foundation_and_docs",
+    "milestone_2_policy_gated_who_census"
   ],
   "in_progress": [],
   "pending": [
-    "milestone_2_policy_gated_census",
     "milestone_3_passive_collectors_and_history",
     "milestone_4_descriptive_bounds_and_sensitivity",
     "milestone_5_testing_protocol_adversarial_review_and_release_prep",
@@ -54,16 +54,16 @@
     "in_game": "not_run"
   },
   "next_action": {
-    "description": "Proceed to Milestone 2: implement policy-gated /who census scheduler (disabled by default, opt-in confirmation, conservative rate-limit, subdivision, deduplication, truncation/timeout/unresolved tracking) with full mocked edge-case tests.",
+    "description": "Proceed to Milestone 3: implement validated, low-risk passive collectors (CLEU, world encounters, aggregate public chat, guild roster, group/BG, on-browse AH), historical trends, data-quality indicators, plain-English tooltips, and privacy-safe aggregate export.",
     "files": [
-      "AmIPlayingWithBots/Census/",
-      "tests/unit/",
-      "tests/integration/"
+      "AmIPlayingWithBots/Collectors/",
+      "AmIPlayingWithBots/Analysis/",
+      "AmIPlayingWithBots/UI/",
+      "tests/"
     ],
     "acceptance_criteria": [
-      "Active /who remains disabled by default unless explicitly opted in",
-      "Mocked Lua 5.1 tests pass for empty, capped, truncated, duplicate, delayed/missing/malformed responses, disconnects, reloads, and turnover",
-      "check_addon.py and LuaLS pass with zero errors"
+      "Zero per-frame overhead and bounded storage in passive collectors",
+      "Unit + integration tests pass for large datasets, clock changes, corrupted SavedVariables, unsupported APIs, and schema migrations"
     ]
   }
 }

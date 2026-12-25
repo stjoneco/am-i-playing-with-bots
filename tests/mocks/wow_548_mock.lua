@@ -16,6 +16,28 @@ function Mock.CreateEnv(opts)
     local frames = {}
     local slashCmds = {}
     local specialFrames = {}
+    local whoState = {
+        toUI = 0,
+        queries = {},
+        responder = nil,
+        currentNum = 0,
+        currentTotal = 0,
+        currentRows = {},
+        friendsWhoRegistered = true,
+    }
+
+    local friendsFrame = {
+        RegisterEvent = function(_, ev)
+            if ev == "WHO_LIST_UPDATE" then
+                whoState.friendsWhoRegistered = true
+            end
+        end,
+        UnregisterEvent = function(_, ev)
+            if ev == "WHO_LIST_UPDATE" then
+                whoState.friendsWhoRegistered = false
+            end
+        end,
+    }
 
     local function createFontString()
         local fs = { text = "", width = 0, justifyH = "LEFT" }
@@ -92,10 +114,38 @@ function Mock.CreateEnv(opts)
         GetZoneText = function() return zone end,
         GetTime = function() return monotonic end,
         time = function() return nowEpoch end,
-        SendWho = function() end,
-        SetWhoToUI = function() end,
-        GetNumWhoResults = function() return 0, 0 end,
-        GetWhoInfo = function() return nil end,
+        SendWho = function(query)
+            table.insert(whoState.queries, tostring(query or ""))
+            if type(whoState.responder) == "function" then
+                local resp = whoState.responder(tostring(query or ""), #whoState.queries)
+                if resp then
+                    whoState.currentNum = resp.numWhos or #(resp.rows or {})
+                    whoState.currentTotal = resp.totalCount or whoState.currentNum
+                    whoState.currentRows = resp.rows or {}
+                    if resp.fireImmediately ~= false then
+                        for _, f in ipairs(frames) do
+                            if f.events["WHO_LIST_UPDATE"] and f.scripts.OnEvent then
+                                f.scripts.OnEvent(f, "WHO_LIST_UPDATE")
+                            end
+                        end
+                    end
+                end
+            end
+        end,
+        SetWhoToUI = function(flag)
+            whoState.toUI = flag
+        end,
+        GetNumWhoResults = function()
+            return whoState.currentNum, whoState.currentTotal
+        end,
+        GetWhoInfo = function(idx)
+            local r = whoState.currentRows[idx]
+            if not r then
+                return nil
+            end
+            return r.name, r.guild, r.level, r.race, r.class, r.zone, r.classFileName
+        end,
+        FriendsFrame = friendsFrame,
         GetNumGuildMembers = function() return 0, 0, 0 end,
         GetGuildRosterInfo = function() return nil end,
         GetNumAuctionItems = function() return 0, 0 end,
@@ -109,6 +159,15 @@ function Mock.CreateEnv(opts)
         env = env,
         printed = printed,
         frames = frames,
+        whoState = whoState,
+        SetWhoResponder = function(fn)
+            whoState.responder = fn
+        end,
+        SetWhoResults = function(numWhos, totalCount, rows)
+            whoState.currentNum = numWhos
+            whoState.currentTotal = totalCount
+            whoState.currentRows = rows or {}
+        end,
         AdvanceTime = function(sec)
             nowEpoch = nowEpoch + sec
             monotonic = monotonic + sec

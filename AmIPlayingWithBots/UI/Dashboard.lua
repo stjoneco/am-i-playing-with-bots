@@ -80,10 +80,21 @@ function Dashboard.Create(app)
     end)
 
     local refreshBtn = CreateFrame("Button", "AmIPlayingWithBotsRefreshBtn", frame, "UIPanelButtonTemplate")
-    refreshBtn:SetSize(90, 24)
-    refreshBtn:SetPoint("LEFT", toggleBtn, "RIGHT", 8, 0)
+    refreshBtn:SetSize(80, 24)
+    refreshBtn:SetPoint("LEFT", toggleBtn, "RIGHT", 6, 0)
     refreshBtn:SetText(L.BTN_REFRESH)
     refreshBtn:SetScript("OnClick", function()
+        frame:Refresh()
+    end)
+
+    local stopWhoBtn = CreateFrame("Button", "AmIPlayingWithBotsStopWhoBtn", frame, "UIPanelButtonTemplate")
+    stopWhoBtn:SetSize(90, 24)
+    stopWhoBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 6, 0)
+    stopWhoBtn:SetText(L.BTN_STOP_WHO)
+    stopWhoBtn:SetScript("OnClick", function()
+        if app.census then
+            app.census:Stop("stopped_from_ui")
+        end
         frame:Refresh()
     end)
 

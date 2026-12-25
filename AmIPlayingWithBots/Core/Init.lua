@@ -70,8 +70,19 @@ function App.New(adapter)
             logger = self.logger,
         })
 
-        self.census = ns.Census.New({
+        self.census = ns.WhoCensus.New({
+            adapter = self.adapter,
+            db = self.db,
+            pipeline = self.pipeline,
             logger = self.logger,
+            faction = faction,
+            realmKey = realmKey,
+            realmName = realmName,
+            onStateChange = function()
+                if self.dashboard and self.dashboard:IsShown() then
+                    self.dashboard:Refresh()
+                end
+            end,
         })
 
         self.initialized = true
@@ -138,9 +149,53 @@ function App.New(adapter)
         self.adapter:Print(L.CMD_HELP_START)
         self.adapter:Print(L.CMD_HELP_STOP)
         self.adapter:Print(L.CMD_HELP_STATUS)
+        self.adapter:Print(L.CMD_HELP_CENSUS)
         self.adapter:Print(L.CMD_HELP_DEBUG)
         self.adapter:Print(L.CMD_HELP_WIPE)
         self.adapter:Print(L.CMD_HELP_HELP)
+    end
+
+    function self:HandleCensusCommand(sub)
+        local L = ns.L
+        local arg = lower(ns.Utils.Trim(sub or ""))
+        if arg == "" or arg == "status" then
+            self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. self.census:GetStatusText())
+        elseif arg == "optin" then
+            self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_OPTIN_WARNING)
+        elseif arg == "optin confirm" then
+            self.census:ConfirmOptIn()
+            self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_OPTIN_DONE)
+        elseif arg == "disable" then
+            self.census:Disable()
+            self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_DISABLED_DONE)
+        elseif arg == "start" then
+            local ok, err = self.census:Start()
+            if ok then
+                self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_STARTED)
+            elseif err == "opt_in_required" then
+                self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_NEED_OPTIN)
+            else
+                self.adapter:Print("[" .. L.ADDON_SHORT .. "] Could not start /who census: " .. tostring(err))
+            end
+        elseif arg == "pause" then
+            if self.census:Pause() then
+                self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_PAUSED)
+            end
+        elseif arg == "resume" then
+            if self.census:Resume() then
+                self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_RESUMED)
+            end
+        elseif arg == "stop" then
+            self.census:Stop("stopped_by_user")
+            self.adapter:Print("[" .. L.ADDON_SHORT .. "] " .. L.STATUS_WHO_STOPPED)
+        elseif arg:match("^interval%s+(%d+)$") then
+            local sec = tonumber(arg:match("^interval%s+(%d+)$"))
+            local applied = self.census:SetIntervalSec(sec)
+            self.adapter:Print(format("[%s] /who query interval set to %d seconds (min %ds).",
+                L.ADDON_SHORT, applied, ns.Constants.MIN_WHO_INTERVAL_SEC))
+        else
+            self.adapter:Print(L.CMD_HELP_CENSUS)
+        end
     end
 
     function self:HandleSlashCommand(rawMsg)
@@ -151,9 +206,11 @@ function App.New(adapter)
             self:SetPassiveEnabled(true)
         elseif cmd == "stop" then
             self:SetPassiveEnabled(false)
-            self.census:Stop()
+            self.census:Stop("stopped_by_user")
         elseif cmd == "status" then
             self:PrintStatus()
+        elseif cmd == "census" or cmd:sub(1, 7) == "census " then
+            self:HandleCensusCommand(cmd:sub(8))
         elseif cmd == "debug" then
             local nextState = not self.logger:IsDebug()
             self.db.settings.debugEnabled = nextState
@@ -167,6 +224,9 @@ function App.New(adapter)
             end
             self.pipeline.db = self.db
             self.pipeline:ResetSession(now)
+            self.census:Stop("wiped")
+            self.census.db = self.db
+            self.census.lastRun = nil
             self.adapter:Print(ns.L.MSG_WIPE_DONE)
             if self.dashboard and self.dashboard:IsShown() then
                 self.dashboard:Refresh()
@@ -183,6 +243,9 @@ function App.New(adapter)
     function self:OnLogout()
         if not self.initialized or not self.db then
             return
+        end
+        if self.census then
+            self.census:OnLogout()
         end
         local now = self.adapter:GetEpochTime()
         local realmBucket = ns.Database.GetOrCreateRealm(self.db, self.realmKey, self.realmName, self.faction, now)
@@ -202,12 +265,17 @@ if type(CreateFrame) == "function" then
     eventFrame:RegisterEvent("ADDON_LOADED")
     eventFrame:RegisterEvent("PLAYER_LOGIN")
     eventFrame:RegisterEvent("PLAYER_LOGOUT")
+    eventFrame:RegisterEvent("WHO_LIST_UPDATE")
     eventFrame:SetScript("OnEvent", function(_, event, arg1, ...)
         if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
             _G.AmIPlayingWithBotsDB = instance:Initialize(_G.AmIPlayingWithBotsDB)
         elseif event == "PLAYER_LOGIN" then
             if instance.initialized then
                 instance.logger:Debug("PLAYER_LOGIN fired; build verified=" .. tostring(instance.adapter:GetClientInfo().isTarget548))
+            end
+        elseif event == "WHO_LIST_UPDATE" then
+            if instance.initialized and instance.census then
+                instance.census:OnWhoListUpdate()
             end
         elseif event == "PLAYER_LOGOUT" then
             instance:OnLogout()

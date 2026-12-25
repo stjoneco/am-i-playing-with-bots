@@ -116,6 +116,7 @@ function Adapter548.New(env)
         if #self.timers == 0 then
             return
         end
+        local due = {}
         local i = 1
         while i <= #self.timers do
             local t = self.timers[i]
@@ -130,10 +131,17 @@ function Adapter548.New(env)
                     else
                         tremove(self.timers, i)
                     end
-                    t.callback()
+                    tinsert(due, t)
                 else
                     i = i + 1
                 end
+            end
+        end
+        -- Invoke due callbacks AFTER updating timers so newly scheduled timers do not tick in the same frame
+        for j = 1, #due do
+            local t = due[j]
+            if not t.cancelled then
+                t.callback()
             end
         end
     end
@@ -172,6 +180,60 @@ function Adapter548.New(env)
         if type(handle) == "table" then
             handle.cancelled = true
         end
+    end
+
+    -- Verified WoW 5.4.8 /who transport (SendWho, SetWhoToUI, GetNumWhoResults, GetWhoInfo)
+    function self:SuppressFriendsWhoUI()
+        local ff = self.env.FriendsFrame
+        if ff and type(ff.UnregisterEvent) == "function" then
+            pcall(ff.UnregisterEvent, ff, "WHO_LIST_UPDATE")
+        end
+    end
+
+    function self:RestoreFriendsWhoUI()
+        local ff = self.env.FriendsFrame
+        if ff and type(ff.RegisterEvent) == "function" then
+            pcall(ff.RegisterEvent, ff, "WHO_LIST_UPDATE")
+        end
+    end
+
+    function self:SendWhoQuery(queryString)
+        if type(self.env.SendWho) ~= "function" then
+            return false, "missing_send_who"
+        end
+        self:SuppressFriendsWhoUI()
+        if type(self.env.SetWhoToUI) == "function" then
+            self.env.SetWhoToUI(1)
+        end
+        self.env.SendWho(tostring(queryString or ""))
+        return true, nil
+    end
+
+    function self:ReadWhoResults()
+        if type(self.env.GetNumWhoResults) ~= "function" or type(self.env.GetWhoInfo) ~= "function" then
+            return nil, "missing_who_read_api"
+        end
+        local numWhos, totalCount = self.env.GetNumWhoResults()
+        numWhos = tonumber(numWhos) or 0
+        totalCount = tonumber(totalCount) or 0
+        local rows = {}
+        for i = 1, numWhos do
+            local name, guild, level, race, class, zone, classFileName = self.env.GetWhoInfo(i)
+            tinsert(rows, {
+                name = name,
+                guild = guild,
+                level = level,
+                race = race,
+                class = class,
+                zone = zone,
+                classFileName = classFileName,
+            })
+        end
+        return {
+            numWhos = numWhos,
+            totalCount = totalCount,
+            rows = rows,
+        }, nil
     end
 
     return self

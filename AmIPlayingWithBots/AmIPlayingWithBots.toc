@@ -12,7 +12,7 @@ Core\Logger.lua
 Compatibility\Adapter548.lua
 Storage\Database.lua
 Core\Pipeline.lua
-Census\Stub.lua
+Census\WhoCensus.lua
 Collectors\PassiveBase.lua
 Analysis\Summary.lua
 UI\Dashboard.lua
