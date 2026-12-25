@@ -70,6 +70,14 @@ function App.New(adapter)
             logger = self.logger,
         })
 
+        self.passiveCollectors = ns.PassiveCollectors.New({
+            adapter = self.adapter,
+            pipeline = self.pipeline,
+            logger = self.logger,
+            enabled = self.db.settings.passiveEnabled,
+        })
+        self.passive:Register("passive_548", self.passiveCollectors)
+
         self.census = ns.WhoCensus.New({
             adapter = self.adapter,
             db = self.db,
@@ -149,6 +157,8 @@ function App.New(adapter)
         self.adapter:Print(L.CMD_HELP_START)
         self.adapter:Print(L.CMD_HELP_STOP)
         self.adapter:Print(L.CMD_HELP_STATUS)
+        self.adapter:Print(L.CMD_HELP_HISTORY)
+        self.adapter:Print(L.CMD_HELP_EXPORT)
         self.adapter:Print(L.CMD_HELP_CENSUS)
         self.adapter:Print(L.CMD_HELP_DEBUG)
         self.adapter:Print(L.CMD_HELP_WIPE)
@@ -198,6 +208,31 @@ function App.New(adapter)
         end
     end
 
+    function self:PrintHistory()
+        if not self.initialized then
+            return
+        end
+        local realmBucket = self.db.realms[self.realmKey]
+        local hist = ns.History.SummarizeRealm(realmBucket, self.adapter:GetEpochTime(), nil)
+        local trendMsg = hist.trendAvailable
+            and format("Avg/hr: %.1f (min %d, max %d)", hist.avgHourlyUnique, hist.minHourlyUnique or 0, hist.maxHourlyUnique or 0)
+            or format("Insufficient density for trends (need >= %d hours, have %d)", ns.History.MIN_HOURS_FOR_TRENDS, hist.hoursObserved)
+        self.adapter:Print(format(
+            "[%s History] Hours: %d | Quality: %s | Obs: %d | %s",
+            ns.L.ADDON_SHORT, hist.hoursObserved, hist.dataQuality, hist.totalObservations, trendMsg
+        ))
+    end
+
+    function self:ExportAggregate()
+        if not self.initialized then
+            return ""
+        end
+        local jsonStr = ns.History.ExportAggregateJSON(self.db, self.realmKey, self.adapter:GetEpochTime())
+        self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] Privacy-safe aggregate export (zero character names):")
+        self.adapter:Print(jsonStr)
+        return jsonStr
+    end
+
     function self:HandleSlashCommand(rawMsg)
         local cmd = lower(ns.Utils.Trim(rawMsg or ""))
         if cmd == "" then
@@ -209,6 +244,10 @@ function App.New(adapter)
             self.census:Stop("stopped_by_user")
         elseif cmd == "status" then
             self:PrintStatus()
+        elseif cmd == "history" then
+            self:PrintHistory()
+        elseif cmd == "export" then
+            self:ExportAggregate()
         elseif cmd == "census" or cmd:sub(1, 7) == "census " then
             self:HandleCensusCommand(cmd:sub(8))
         elseif cmd == "debug" then
@@ -261,11 +300,27 @@ if type(CreateFrame) == "function" then
     local instance = App.New(ns.Adapter548.New(_G))
     ns.instance = instance
 
+    local PASSIVE_EVENTS = {
+        "UPDATE_MOUSEOVER_UNIT",
+        "PLAYER_TARGET_CHANGED",
+        "COMBAT_LOG_EVENT_UNFILTERED",
+        "CHAT_MSG_CHANNEL",
+        "CHAT_MSG_SAY",
+        "CHAT_MSG_YELL",
+        "GUILD_ROSTER_UPDATE",
+        "GROUP_ROSTER_UPDATE",
+        "UPDATE_BATTLEFIELD_SCORE",
+        "AUCTION_ITEM_LIST_UPDATE",
+    }
+
     local eventFrame = CreateFrame("Frame")
     eventFrame:RegisterEvent("ADDON_LOADED")
     eventFrame:RegisterEvent("PLAYER_LOGIN")
     eventFrame:RegisterEvent("PLAYER_LOGOUT")
     eventFrame:RegisterEvent("WHO_LIST_UPDATE")
+    for _, ev in ipairs(PASSIVE_EVENTS) do
+        eventFrame:RegisterEvent(ev)
+    end
     eventFrame:SetScript("OnEvent", function(_, event, arg1, ...)
         if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
             _G.AmIPlayingWithBotsDB = instance:Initialize(_G.AmIPlayingWithBotsDB)
@@ -279,6 +334,8 @@ if type(CreateFrame) == "function" then
             end
         elseif event == "PLAYER_LOGOUT" then
             instance:OnLogout()
+        elseif instance.initialized and instance.passive then
+            instance.passive:DispatchEvent(event, arg1, ...)
         end
     end)
 

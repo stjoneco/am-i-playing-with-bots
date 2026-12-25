@@ -50,7 +50,12 @@ end
 function Summary.BuildSessionSummary(session)
     local C = ns.Constants
     local h, b, u = 0, 0, 0
-    if type(session) == "table" and type(session.entities) == "table" then
+    if type(session) == "table" and type(session.categoryCounts) == "table" then
+        -- O(1) incremental category read (avoids O(N) scan on every Ingest)
+        h = tonumber(session.categoryCounts[C.CATEGORY_HUMAN_CORROBORATED]) or 0
+        b = tonumber(session.categoryCounts[C.CATEGORY_AUTOMATION_ANOMALY]) or 0
+        u = tonumber(session.categoryCounts[C.CATEGORY_UNKNOWN]) or 0
+    elseif type(session) == "table" and type(session.entities) == "table" then
         for _, ent in pairs(session.entities) do
             if ent.category == C.CATEGORY_HUMAN_CORROBORATED then
                 h = h + 1

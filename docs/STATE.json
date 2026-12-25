@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "Am I Playing With Bots?",
   "project_version": "0.1.0-alpha.1",
-  "current_phase": "milestone_2_complete",
-  "last_updated_utc": "2026-12-25T18:56:00Z",
+  "current_phase": "milestone_3_complete",
+  "last_updated_utc": "2026-12-25T19:00:00Z",
   "target_client": {
     "version": "5.4.8",
     "interface": 50400,
@@ -11,7 +11,7 @@
     "verification_status": "verified_against_framexml_source_pending_in_game"
   },
   "last_known_good": {
-    "commit": "07e49b6",
+    "commit": "077c0ce",
     "tag": null,
     "verification_status": "mocked_lua51_passed_pending_in_game"
   },
@@ -27,11 +27,11 @@
     "gate_b_approval",
     "milestone_1_lua51_test_harness",
     "milestone_1_addon_foundation_and_docs",
-    "milestone_2_policy_gated_who_census"
+    "milestone_2_policy_gated_who_census",
+    "milestone_3_passive_collectors_and_history"
   ],
   "in_progress": [],
   "pending": [
-    "milestone_3_passive_collectors_and_history",
     "milestone_4_descriptive_bounds_and_sensitivity",
     "milestone_5_testing_protocol_adversarial_review_and_release_prep",
     "gate_c_approval",
@@ -54,16 +54,14 @@
     "in_game": "not_run"
   },
   "next_action": {
-    "description": "Proceed to Milestone 3: implement validated, low-risk passive collectors (CLEU, world encounters, aggregate public chat, guild roster, group/BG, on-browse AH), historical trends, data-quality indicators, plain-English tooltips, and privacy-safe aggregate export.",
+    "description": "Proceed to Milestone 4: implement descriptive Manski bounds, sensitivity analysis, and synthetic scenario test suite (all 8 scenarios; zero fake human %).",
     "files": [
-      "AmIPlayingWithBots/Collectors/",
       "AmIPlayingWithBots/Analysis/",
-      "AmIPlayingWithBots/UI/",
-      "tests/"
+      "tests/unit/"
     ],
     "acceptance_criteria": [
-      "Zero per-frame overhead and bounded storage in passive collectors",
-      "Unit + integration tests pass for large datasets, clock changes, corrupted SavedVariables, unsupported APIs, and schema migrations"
+      "Statistical & sensitivity-analysis suite passes across all 8 clearly labeled synthetic scenarios",
+      "Unknown population is never dropped to inflate human percentages"
     ]
   }
 }

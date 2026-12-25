@@ -70,6 +70,23 @@ function Dashboard.Create(app)
     noticeText:SetJustifyH("LEFT")
     noticeText:SetText(L.NON_IDENTIFIABLE_NOTICE)
 
+    -- Plain-English hover tooltip explaining calculations & why Unknown is never excluded
+    frame:SetScript("OnEnter", function(self)
+        if GameTooltip and type(GameTooltip.SetOwner) == "function" then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("How These Numbers Work", 1, 0.82, 0)
+            GameTooltip:AddLine("Unique entities are deduplicated locally using a salted pseudonym. Raw character names are never saved in history or exports.", 1, 1, 1, true)
+            GameTooltip:AddLine("Unknown / Insufficiently Observed is NEVER excluded from denominators. Dropping unknowns would artificially inflate percentages.", 1, 1, 1, true)
+            GameTooltip:AddLine("Passive observations reflect your local convenience sample, not the entire realm.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end
+    end)
+    frame:SetScript("OnLeave", function()
+        if GameTooltip and type(GameTooltip.Hide) == "function" then
+            GameTooltip:Hide()
+        end
+    end)
+
     local toggleBtn = CreateFrame("Button", "AmIPlayingWithBotsToggleBtn", frame, "UIPanelButtonTemplate")
     toggleBtn:SetSize(120, 24)
     toggleBtn:SetPoint("BOTTOMLEFT", 18, 16)
@@ -121,17 +138,21 @@ function Dashboard.Create(app)
         ))
 
         local summary = app.pipeline:Analyze()
+        local realmBucket = app.db and app.db.realms and app.db.realms[app.realmKey] or nil
+        local hist = ns.History and ns.History.SummarizeRealm(realmBucket, app.adapter:GetEpochTime(), nil) or nil
         local n = summary and summary.uniqueObserved or 0
         local u = summary and summary.unknownObserved or 0
         local obs = summary and summary.totalObservations or 0
         statsText:SetText(format(
-            "Session Observations: %d | Unique Pseudonymized Entities: %d\nUnknown / Insufficiently Observed: %d (%s)\nHuman-Corroborated: %d | Automation-Anomaly: %d",
+            "Session Observations: %d | Unique Pseudonymized Entities: %d\nUnknown / Insufficiently Observed: %d (%s)\nHuman-Corroborated: %d | Automation-Anomaly: %d\nHistory: %d hr(s) | Data Quality: %s",
             obs,
             n,
             u,
             ns.Utils.FormatPercent(u, n),
             summary and summary.humanCorroborated or 0,
-            summary and summary.automationAnomaly or 0
+            summary and summary.automationAnomaly or 0,
+            hist and hist.hoursObserved or 0,
+            hist and hist.dataQuality or "none"
         ))
 
         noticeText:SetText((summary and summary.bounds and summary.bounds.notice) or L.NON_IDENTIFIABLE_NOTICE)

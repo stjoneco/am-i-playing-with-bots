@@ -51,6 +51,11 @@ function Pipeline.New(opts)
             rejectedObservations = 0,
             entities = {}, -- keyed by pseudonymous id ("p_xxxxxxxx")
             entityCount = 0,
+            categoryCounts = {
+                human_corroborated = 0,
+                automation_anomaly = 0,
+                unknown = 0,
+            },
             hourEntities = {}, -- hourIndex -> { [pseudoId] = true }
             bySource = {},
         },
@@ -109,6 +114,7 @@ function Pipeline.New(opts)
                     sources = { [norm.source] = true },
                 }
                 self.session.entityCount = self.session.entityCount + 1
+                self.session.categoryCounts[norm.category] = (self.session.categoryCounts[norm.category] or 0) + 1
                 isNewSessionEntity = true
             end
         else
@@ -118,7 +124,9 @@ function Pipeline.New(opts)
             existing.sources[norm.source] = true
             -- Never silently drop UNKNOWN; only upgrade UNKNOWN -> specific evidence category if observed
             if existing.category == ns.Constants.CATEGORY_UNKNOWN and norm.category ~= ns.Constants.CATEGORY_UNKNOWN then
+                self.session.categoryCounts[existing.category] = (self.session.categoryCounts[existing.category] or 1) - 1
                 existing.category = norm.category
+                self.session.categoryCounts[norm.category] = (self.session.categoryCounts[norm.category] or 0) + 1
             end
         end
 
@@ -201,6 +209,11 @@ function Pipeline.New(opts)
             rejectedObservations = 0,
             entities = {},
             entityCount = 0,
+            categoryCounts = {
+                human_corroborated = 0,
+                automation_anomaly = 0,
+                unknown = 0,
+            },
             hourEntities = {},
             bySource = {},
         }

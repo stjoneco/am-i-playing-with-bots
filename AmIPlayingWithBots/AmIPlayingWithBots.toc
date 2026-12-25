@@ -14,6 +14,8 @@ Storage\Database.lua
 Core\Pipeline.lua
 Census\WhoCensus.lua
 Collectors\PassiveBase.lua
+Collectors\PassiveCollectors.lua
 Analysis\Summary.lua
+Analysis\History.lua
 UI\Dashboard.lua
 Core\Init.lua
