@@ -63,9 +63,13 @@ function Mock.CreateEnv(opts)
             text = "",
         }
         function f:SetSize(w, h) self.w = w; self.h = h end
+        function f:SetWidth(w) self.w = w end
+        function f:SetHeight(h) self.h = h end
         function f:SetPoint() end
+        function f:SetFrameStrata(s) self.strata = s end
         function f:SetBackdrop(b) self.backdrop = b end
         function f:SetBackdropColor() end
+        function f:SetBackdropBorderColor() end
         function f:EnableMouse() end
         function f:SetMovable() end
         function f:RegisterForDrag() end
@@ -76,8 +80,14 @@ function Mock.CreateEnv(opts)
         function f:GetText() return self.text end
         function f:SetMultiLine() end
         function f:SetAutoFocus() end
+        function f:SetNumeric() end
+        function f:SetMaxLetters() end
+        function f:ClearFocus() end
         function f:SetFontObject() end
         function f:HighlightText() end
+        function f:SetScrollChild(child) self.scrollChild = child end
+        function f:SetVerticalScroll(v) self.verticalScroll = v end
+        function f:UpdateScrollChildRect() end
         function f:RegisterEvent(ev) self.events[ev] = true end
         function f:UnregisterEvent(ev) self.events[ev] = nil end
         function f:SetScript(kind, fn) self.scripts[kind] = fn end

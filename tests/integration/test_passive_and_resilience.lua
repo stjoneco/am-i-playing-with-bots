@@ -63,7 +63,8 @@ test("1. All 6 passive collectors ingest safely without storing raw chat text or
 
     local sum = ns.instance.pipeline:Analyze()
     assert(sum.uniqueObserved == 7, "Expected 7 unique passive entities (excluding NPC, offline guildie, whisper), got " .. tostring(sum.uniqueObserved))
-    assert(sum.unknownObserved == 7, "Passive sightings must remain UNKNOWN")
+    assert(sum.corroboratedInWorld == 7, "All 7 passive sightings must be counted as corroboratedInWorld")
+    assert(sum.tiers.likely_human == 7, "Single-source passive sightings with zero anomalies score as likely_human under ADR-008")
 
     local chatStats = ns.instance.passiveCollectors:GetChatStats()
     assert(chatStats.messages == 1)
@@ -182,7 +183,7 @@ test("5. Corrupted SavedVariables recover safely on ADDON_LOADED", function()
     local ns = AIPWB_LOAD_ADDON()
     ctrl.FireEvent("ADDON_LOADED", "AmIPlayingWithBots")
 
-    assert(_G.AmIPlayingWithBotsDB.schemaVersion == 1)
+    assert(_G.AmIPlayingWithBotsDB.schemaVersion == 2)
     assert(_G.AmIPlayingWithBotsDB.recoveryCount == 1)
     assert(_G.AmIPlayingWithBotsDB.settings.activeWhoEnabled == false)
 end)

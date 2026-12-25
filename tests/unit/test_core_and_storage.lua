@@ -32,17 +32,29 @@ test("Utils.Pseudonymize is deterministic with salt, 53-bit safe, and hides raw 
     assert(p1:match("^p_%x%x%x%x%x%x%x%x$"), "Expected p_<8hex>, got " .. tostring(p1))
     assert(not p1:find("Secret", 1, true), "Raw name must not appear in pseudonym")
 
-    -- ADV-002 regression: verify low collision rate over 5,000 distinct IDs under exact 53-bit DJB2
+    -- ADV-002 & WoW 5.4.8 32-bit string.format regression:
+    -- verify low collision rate over 5,000 distinct IDs and ensure hashes >= 2^31 (leading hex 8-f)
+    -- format cleanly without triggering 32-bit signed integer overflow.
     local seen = {}
     local unique = 0
+    local highBitCount = 0
     for i = 1, 5000 do
         local h = ns.Utils.Pseudonymize("player" .. tostring(i) .. "-stormstout", "saltA")
+        assert(h:match("^p_%x%x%x%x%x%x%x%x$"), "Expected p_<8hex>, got " .. tostring(h))
+        if h:match("^p_[89abcdef]") then
+            highBitCount = highBitCount + 1
+        end
         if not seen[h] then
             seen[h] = true
             unique = unique + 1
         end
     end
     assert(unique >= 4995, "Expected >= 4995 unique hashes out of 5000, got " .. tostring(unique))
+    assert(highBitCount > 2000, "Expected ~50% of hashes to exercise >= 2^31 range, got " .. tostring(highBitCount))
+
+    -- Also verify GenerateSalt handles epochs > 2^31 without int32 overflow
+    local saltLarge = ns.Utils.GenerateSalt(3543408594, "Stormstout")
+    assert(saltLarge:match("^p_%x%x%x%x%x%x%x%x$"), "GenerateSalt failed for large epoch: " .. tostring(saltLarge))
 end)
 
 test("Utils.NormalizePlayerId canonicalizes name/realm and skips Unknown", function()
@@ -78,7 +90,7 @@ end)
 
 test("Database.CreateDefault enforces Gate B passive-by-default invariant", function()
     local db = ns.Database.CreateDefault(1798220000, "Stormstout")
-    assert(db.schemaVersion == 1)
+    assert(db.schemaVersion == 2)
     assert(db.settings.passiveEnabled == true)
     assert(db.settings.activeWhoEnabled == false)
     assert(db.settings.activeWhoOptInConfirmed == false)
@@ -99,11 +111,11 @@ end)
 test("Database.LoadOrRecover recovers from corrupted or future schema", function()
     local db1, rec1, reason1 = ns.Database.LoadOrRecover("corrupted-string", 1798220000, "Stormstout")
     assert(rec1 == true and reason1 == "root_not_table")
-    assert(db1.schemaVersion == 1 and db1.recoveryCount == 1)
+    assert(db1.schemaVersion == 2 and db1.recoveryCount == 1)
 
     local db2, rec2, reason2 = ns.Database.LoadOrRecover({ schemaVersion = 999, settings = {}, realms = {}, salt = "x" }, 1798220000, "Stormstout")
     assert(rec2 == true and reason2 == "unsupported_future_schema")
-    assert(db2.schemaVersion == 1)
+    assert(db2.schemaVersion == 2)
 end)
 
 test("Database.PruneExpired removes buckets older than retentionDays", function()

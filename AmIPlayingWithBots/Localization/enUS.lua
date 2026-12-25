@@ -9,6 +9,7 @@ ns.L = {
 
     DISCLAIMER_BANNER = "Client-side observation only. Not ground truth. Not affiliated with Blizzard or any server.",
     NON_IDENTIFIABLE_NOTICE = "Insufficient evidence to estimate the human-controlled population reliably.",
+    PROJECTION_DISCLAIMER = "Experimental client-side signal projection—not server ground truth.",
 
     STATUS_PASSIVE_RUNNING = "Passive observation: ACTIVE (default)",
     STATUS_PASSIVE_PAUSED = "Passive observation: PAUSED",
@@ -22,10 +23,22 @@ ns.L = {
     STATUS_WHO_RESUMED = "Active /who census resumed.",
     STATUS_WHO_STOPPED = "Active /who census stopped.",
 
-    BTN_TOGGLE_PASSIVE = "Pause / Resume",
+    OPTIN_MODAL_TITLE = "Confirm Active /who Census Opt-In",
+    OPTIN_MODAL_TEXT = "Active /who census is disabled by default.\nServer policies may restrict automated /who scans.\nThis addon is NOT ban-proof.\n\nConfirm you accept this risk and want to enable & start conservative /who queries?",
+    WIPE_MODAL_TITLE = "Confirm Permanent Data Wipe",
+    WIPE_MODAL_TEXT = "This will permanently delete all saved observations,\nhourly history, and rotate your local pseudonym salt.\n\nThis action cannot be undone. Proceed?",
+
+    BTN_START_WHO = "Start /who",
     BTN_STOP_WHO = "Stop /who",
+    BTN_TOGGLE_PASSIVE = "Pause Passive",
+    BTN_RESUME_PASSIVE = "Resume Passive",
+    BTN_EXPORT = "Export JSON",
+    BTN_COMPARE = "Compare",
+    BTN_CLEAR = "Clear",
     BTN_REFRESH = "Refresh",
     BTN_WIPE = "Wipe Data",
+    BTN_CONFIRM = "Confirm",
+    BTN_CANCEL = "Cancel",
     BTN_CLOSE = "Close",
 
     CMD_HELP_HEADER = "Am I Playing With Bots? — Commands:",

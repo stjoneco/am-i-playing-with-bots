@@ -62,8 +62,11 @@ test("History.ExportAggregateJSON excludes raw character names and includes disc
     local exported = ns.History.ExportAggregateJSON(db, "Stormstout-Alliance", now)
     assert(type(exported) == "string" and #exported > 20)
     assert(not exported:find("VerySecretCharacterName", 1, true), "Raw character name MUST NEVER appear in export")
+    assert(exported:find('"realmKey":"Stormstout"', 1, true), "Unified cross-faction realmKey expected")
     assert(exported:find('"privacyNotice":"aggregate_only_no_character_names"', 1, true))
-    assert(exported:find("Insufficient evidence to estimate", 1, true))
+    assert(exported:find("Experimental client-side signal projection", 1, true))
+    assert(exported:find('"evidenceTiers":', 1, true))
+    assert(exported:find('"evidenceStrength":', 1, true))
 end)
 
 test("PassiveCollectors.IsPlayerCombatFlag identifies 0x00000400 player bit accurately", function()

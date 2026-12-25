@@ -66,6 +66,7 @@ end
 
 -- Exact 53-bit-safe Lua 5.1 DJB2 salted 32-bit hash (max intermediate ~1.42e11 << 2^53)
 -- Produces deterministic 8-hex-char pseudonymous token: "p_<8hex>"
+-- Splits into two 16-bit halves so WoW 5.4.8's 32-bit signed string.format never overflows on >= 2^31.
 function Utils.Pseudonymize(rawId, salt)
     if type(rawId) ~= "string" or rawId == "" then
         return nil
@@ -77,7 +78,10 @@ function Utils.Pseudonymize(rawId, salt)
         local b = byte(s, i)
         hash = (hash * 33 + b) % mod32
     end
-    return format("p_%08x", floor(hash))
+    local h = floor(hash)
+    local lo = h % 65536
+    local hi = floor(h / 65536) % 65536
+    return format("p_%04x%04x", hi, lo)
 end
 
 -- Generate a local non-cryptographic salt from clock/random state
@@ -86,7 +90,7 @@ function Utils.GenerateSalt(nowEpoch, seedExtra)
     local extra = tostring(seedExtra or "")
     local r1 = math.random(100000, 999999)
     local r2 = math.random(100000, 999999)
-    local raw = format("%d:%s:%d:%d", floor(t), extra, r1, r2)
+    local raw = format("%.0f:%s:%d:%d", floor(t), extra, r1, r2)
     return Utils.Pseudonymize(raw, "aipwb-salt-v1") or "p_00000001"
 end
 

@@ -14,6 +14,7 @@ local tsort = table.sort
 local tconcat = table.concat
 local format = string.format
 local tonumber = tonumber
+local floor = math.floor
 
 -- Minimum distinct hourly buckets before showing trend summaries
 History.MIN_HOURS_FOR_TRENDS = 6
@@ -30,11 +31,20 @@ function History.SummarizeRealm(realmBucket, nowEpoch, windowHours)
         whoCapped = 0,
         whoUnresolved = 0,
         whoTimeouts = 0,
+        corroboratedInWorld = 0,
+        whoOnly = 0,
         bySource = {},
         categories = {
             human_corroborated = 0,
             automation_anomaly = 0,
             unknown = 0,
+        },
+        tiers = {
+            human_like = 0,
+            likely_human = 0,
+            unknown = 0,
+            likely_bot_like = 0,
+            bot_like = 0,
         },
         trendAvailable = false,
         dataQuality = "insufficient",
@@ -73,6 +83,9 @@ function History.SummarizeRealm(realmBucket, nowEpoch, windowHours)
             out.maxHourlyUnique = u
         end
 
+        out.corroboratedInWorld = out.corroboratedInWorld + (tonumber(b.corroboratedInWorld) or 0)
+        out.whoOnly = out.whoOnly + (tonumber(b.whoOnly) or 0)
+
         if type(b.bySource) == "table" then
             for src, cnt in pairs(b.bySource) do
                 out.bySource[src] = (out.bySource[src] or 0) + (tonumber(cnt) or 0)
@@ -82,6 +95,17 @@ function History.SummarizeRealm(realmBucket, nowEpoch, windowHours)
             out.categories.human_corroborated = out.categories.human_corroborated + (tonumber(b.categories.human_corroborated) or 0)
             out.categories.automation_anomaly = out.categories.automation_anomaly + (tonumber(b.categories.automation_anomaly) or 0)
             out.categories.unknown = out.categories.unknown + (tonumber(b.categories.unknown) or 0)
+        end
+        if type(b.tiers) == "table" then
+            out.tiers.human_like = out.tiers.human_like + (tonumber(b.tiers.human_like) or 0)
+            out.tiers.likely_human = out.tiers.likely_human + (tonumber(b.tiers.likely_human) or 0)
+            out.tiers.unknown = out.tiers.unknown + (tonumber(b.tiers.unknown) or 0)
+            out.tiers.likely_bot_like = out.tiers.likely_bot_like + (tonumber(b.tiers.likely_bot_like) or 0)
+            out.tiers.bot_like = out.tiers.bot_like + (tonumber(b.tiers.bot_like) or 0)
+        elseif type(b.categories) == "table" then
+            out.tiers.likely_human = out.tiers.likely_human + (tonumber(b.categories.human_corroborated) or 0)
+            out.tiers.unknown = out.tiers.unknown + (tonumber(b.categories.unknown) or 0)
+            out.tiers.likely_bot_like = out.tiers.likely_bot_like + (tonumber(b.categories.automation_anomaly) or 0)
         end
         if type(b.whoScans) == "table" then
             out.whoRuns = out.whoRuns + (tonumber(b.whoScans.runs) or 0)
@@ -124,8 +148,11 @@ local function jsonEscape(s)
 end
 
 -- Privacy-safe aggregate JSON export (guaranteed ZERO raw character names or chat text)
-function History.ExportAggregateJSON(db, realmKey, nowEpoch)
-    local realmBucket = (type(db) == "table" and type(db.realms) == "table") and db.realms[realmKey] or nil
+function History.ExportAggregateJSON(db, realmKey, nowEpoch, sessionSummary)
+    local unifiedKey = (ns.Database and ns.Database.NormalizeRealmKey)
+        and ns.Database.NormalizeRealmKey(realmKey) or (realmKey or "Unknown")
+    local realmBucket = (type(db) == "table" and type(db.realms) == "table")
+        and (db.realms[unifiedKey] or db.realms[realmKey]) or nil
     local summary = History.SummarizeRealm(realmBucket, nowEpoch, nil)
     local bucketParts = {}
     for _, b in ipairs(summary.buckets) do
@@ -142,19 +169,75 @@ function History.ExportAggregateJSON(db, realmKey, nowEpoch)
         tinsert(srcParts, format("%s:%d", jsonEscape(k), summary.bySource[k]))
     end
 
+    local histTierTotal = (summary.tiers.human_like or 0)
+        + (summary.tiers.likely_human or 0)
+        + (summary.tiers.unknown or 0)
+        + (summary.tiers.likely_bot_like or 0)
+        + (summary.tiers.bot_like or 0)
+    local hasHydratedState = (sessionSummary and type(sessionSummary.tiers) == "table" and (sessionSummary.uniqueObserved or 0) > 0)
+    local useHydrated = hasHydratedState and ((sessionSummary.uniqueObserved or 0) >= (summary.maxHourlyUnique or 0) or histTierTotal == 0)
+
+    local activeTiers = useHydrated and sessionSummary.tiers or summary.tiers
+    local corrWorld = useHydrated and (tonumber(sessionSummary.corroboratedInWorld) or 0) or summary.corroboratedInWorld
+    local whoOnly = useHydrated and (tonumber(sessionSummary.whoOnly) or 0) or summary.whoOnly
+
+    local strength = ns.EvidenceScorer and ns.EvidenceScorer.ComputeEvidenceStrength(summary, sessionSummary) or {
+        label = "Very Low",
+        points = 0,
+        capped = false,
+        maxPossibleLabel = "Moderate (Client-Side Limit)",
+    }
+
+    local projJson = "null"
+    local announcedC = realmBucket and tonumber(realmBucket.announcedOnline) or nil
+    if announcedC and announcedC > 0 and ns.EvidenceScorer then
+        local proj = ns.EvidenceScorer.ProjectAnnounced(activeTiers, announcedC, {
+            scope = "unified_realm_cross_faction",
+        })
+        if proj and proj.valid then
+            projJson = format(
+                '{"scope":%s,"announcedC":%.0f,"localObservedN":%d,"unobservedGap":%.0f,"projected":{"human_like":%.0f,"likely_human":%.0f,"unknown":%.0f,"likely_bot_like":%.0f,"bot_like":%.0f},"projectedRealPlayers":%.0f,"manskiHumanRange":{"min":%.0f,"max":%.0f}}',
+                jsonEscape(proj.scope),
+                proj.announcedC,
+                proj.localObservedN,
+                proj.unobservedGap,
+                proj.projected.human_like,
+                proj.projected.likely_human,
+                proj.projected.unknown,
+                proj.projected.likely_bot_like,
+                proj.projected.bot_like,
+                proj.projectedRealPlayers,
+                proj.manski.lowerCount,
+                proj.manski.upperCount
+            )
+        end
+    end
+
     return format(
-        '{"schemaVersion":%d,"addonVersion":%s,"realmKey":%s,"exportedAt":%d,"privacyNotice":"aggregate_only_no_character_names","disclaimer":%s,"hoursObserved":%d,"dataQuality":%s,"totalObservations":%d,"categoryCharacterHours":{"human_corroborated":%d,"automation_anomaly":%d,"unknown":%d},"whoScans":{"runs":%d,"capped":%d,"unresolvedPartitions":%d,"timeouts":%d},"bySource":{%s},"hourly":[%s]}',
+        '{"schemaVersion":%d,"addonVersion":%s,"realmKey":%s,"realmScope":"unified_cross_faction","exportedAt":%.0f,"privacyNotice":"aggregate_only_no_character_names","disclaimer":%s,"hoursObserved":%d,"dataQuality":%s,"evidenceStrength":{"label":%s,"points":%d,"capped":%s,"maxPossible":%s},"totalObservations":%d,"corroboratedInWorld":%d,"whoOnly":%d,"evidenceTiers":{"human_like":%d,"likely_human":%d,"unknown":%d,"likely_bot_like":%d,"bot_like":%d},"categoryCharacterHours":{"human_corroborated":%d,"automation_anomaly":%d,"unknown":%d},"onDemandProjection":%s,"whoScans":{"runs":%d,"capped":%d,"unresolvedPartitions":%d,"timeouts":%d},"bySource":{%s},"hourly":[%s]}',
         (db and db.schemaVersion) or ns.Constants.SCHEMA_VERSION,
         jsonEscape((db and db.addonVersion) or ns.Constants.ADDON_VERSION),
-        jsonEscape(realmKey or "Unknown"),
-        tonumber(nowEpoch) or 0,
-        jsonEscape(ns.L and ns.L.NON_IDENTIFIABLE_NOTICE or "Insufficient evidence to estimate the human-controlled population reliably."),
+        jsonEscape(unifiedKey),
+        floor(tonumber(nowEpoch) or 0),
+        jsonEscape(ns.L and ns.L.PROJECTION_DISCLAIMER or "Experimental client-side signal projection—not server ground truth."),
         summary.hoursObserved,
         jsonEscape(summary.dataQuality),
+        jsonEscape(strength.label),
+        strength.points,
+        strength.capped and "true" or "false",
+        jsonEscape(strength.maxPossibleLabel),
         summary.totalObservations,
+        corrWorld,
+        whoOnly,
+        tonumber(activeTiers.human_like) or 0,
+        tonumber(activeTiers.likely_human) or 0,
+        tonumber(activeTiers.unknown) or 0,
+        tonumber(activeTiers.likely_bot_like) or 0,
+        tonumber(activeTiers.bot_like) or 0,
         summary.categories.human_corroborated,
         summary.categories.automation_anomaly,
         summary.categories.unknown,
+        projJson,
         summary.whoRuns,
         summary.whoCapped,
         summary.whoUnresolved,

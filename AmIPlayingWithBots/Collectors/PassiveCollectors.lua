@@ -48,6 +48,9 @@ function PassiveCollectors.New(opts)
             mediumMsgs = 0, -- 21..80 chars
             longMsgs = 0,   -- > 80 chars
         },
+        -- Ephemeral hashed message repetition counter (keyed by pseudoId; zero raw text stored)
+        chatRepCache = {},
+        chatRepCount = 0,
     }
 
     local function shouldAccept(key, now)
@@ -78,7 +81,7 @@ function PassiveCollectors.New(opts)
         return ""
     end
 
-    local function ingestSafe(source, rawName, now, zone)
+    local function ingestSafe(source, rawName, now, zone, anomalyFlag)
         if not self.pipeline then
             return false
         end
@@ -95,7 +98,8 @@ function PassiveCollectors.New(opts)
             source = source,
             rawId = canonicalId,
             timestamp = now,
-            category = C.CATEGORY_UNKNOWN, -- Passive sighting alone never proves human/bot
+            category = C.CATEGORY_UNKNOWN, -- Scored dynamically by EvidenceScorer
+            anomalyFlag = anomalyFlag == true,
             zone = zone,
         })
         return ok
@@ -112,6 +116,8 @@ function PassiveCollectors.New(opts)
             mediumMsgs = 0,
             longMsgs = 0,
         }
+        self.chatRepCache = {}
+        self.chatRepCount = 0
     end
 
     function self:SetEnabled(enabled)
@@ -170,8 +176,37 @@ function PassiveCollectors.New(opts)
         else
             self.chatStats.longMsgs = self.chatStats.longMsgs + 1
         end
+        -- Ephemeral hashed repetition check (zero raw chat text stored)
+        local anomalyFlag = false
+        if type(msg) == "string" and len > 0 and self.pipeline then
+            local canonicalId = ns.Utils.NormalizePlayerId(author, getDefaultRealm())
+            if canonicalId then
+                local salt = (self.pipeline.db and self.pipeline.db.salt) or "default-salt"
+                local pid = ns.Utils.Pseudonymize(canonicalId, salt)
+                local msgHash = ns.Utils.Pseudonymize(string.lower(ns.Utils.Trim(msg)), salt .. ":chat")
+                if pid and msgHash then
+                    local rec = self.chatRepCache[pid]
+                    if not rec then
+                        if self.chatRepCount >= self.maxCacheEntries then
+                            self.chatRepCache = {}
+                            self.chatRepCount = 0
+                        end
+                        self.chatRepCache[pid] = { lastHash = msgHash, streak = 1 }
+                        self.chatRepCount = self.chatRepCount + 1
+                    elseif rec.lastHash == msgHash then
+                        rec.streak = rec.streak + 1
+                        if rec.streak >= 3 then
+                            anomalyFlag = true
+                        end
+                    else
+                        rec.lastHash = msgHash
+                        rec.streak = 1
+                    end
+                end
+            end
+        end
         local now = self.adapter:GetEpochTime()
-        return ingestSafe(C.SOURCE_PUBLIC_CHAT, author, now, nil) and 1 or 0
+        return ingestSafe(C.SOURCE_PUBLIC_CHAT, author, now, nil, anomalyFlag) and 1 or 0
     end
 
     -- 4. Guild roster (passive listener on GUILD_ROSTER_UPDATE; throttled to 60s)

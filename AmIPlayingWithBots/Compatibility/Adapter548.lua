@@ -74,7 +74,8 @@ function Adapter548.New(env)
                 faction = fg
             end
         end
-        return realm .. "-" .. faction, realm, faction
+        -- ADR-008: Unified cross-faction realm key (e.g. "Stormstout")
+        return realm, realm, faction
     end
 
     function self:GetZoneName()

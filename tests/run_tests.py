@@ -39,6 +39,49 @@ def create_lua51_runtime():
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
     # Hard assertion: refuse to run under anything other than Lua 5.1
     lua.execute('assert(_VERSION == "Lua 5.1", "Expected Lua 5.1, got " .. tostring(_VERSION))')
+    # Emulate WoW 5.4.8 32-bit client strict signed-int32 check in string.format (%d/%i/%u/%x/%X/%o)
+    lua.execute(
+        """
+        do
+            local orig_format = string.format
+            local function wow548_format(fmt, ...)
+                if type(fmt) == "string" then
+                    local args = { ... }
+                    local argIdx = 0
+                    local i = 1
+                    local len = #fmt
+                    while i <= len do
+                        local ch = fmt:sub(i, i)
+                        if ch == "%" then
+                            local nextCh = fmt:sub(i + 1, i + 1)
+                            if nextCh == "%" then
+                                i = i + 2
+                            else
+                                local _, specEnd, spec = fmt:find("^%%[-+ #0]*%d*%.?%d*([cdiouxXeEfgGqs])", i)
+                                if spec then
+                                    argIdx = argIdx + 1
+                                    if spec == "d" or spec == "i" or spec == "u" or spec == "x" or spec == "X" or spec == "o" then
+                                        local v = tonumber(args[argIdx])
+                                        if v and (v > 2147483647 or v < -2147483648) then
+                                            error("integer overflow attempting to store " .. tostring(v), 2)
+                                        end
+                                    end
+                                    i = specEnd + 1
+                                else
+                                    i = i + 1
+                                end
+                            end
+                        else
+                            i = i + 1
+                        end
+                    end
+                end
+                return orig_format(fmt, ...)
+            end
+            string.format = wow548_format
+        end
+        """
+    )
     return lua
 
 

@@ -2,7 +2,7 @@
 ## Title: Am I Playing With Bots?
 ## Notes: Measures observable client-side realm activity and its statistical limits. Passive by default.
 ## Author: stjoneco
-## Version: 0.1.0-alpha.1
+## Version: 0.1.0-alpha.2
 ## SavedVariables: AmIPlayingWithBotsDB
 
 Localization\enUS.lua
@@ -11,6 +11,7 @@ Core\Utils.lua
 Core\Logger.lua
 Compatibility\Adapter548.lua
 Storage\Database.lua
+Analysis\EvidenceScorer.lua
 Core\Pipeline.lua
 Census\WhoCensus.lua
 Collectors\PassiveBase.lua

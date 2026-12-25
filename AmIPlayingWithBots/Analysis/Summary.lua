@@ -66,14 +66,35 @@ function Summary.BuildSessionSummary(session)
             end
         end
     end
+    local tiers = {
+        human_like = 0,
+        likely_human = 0,
+        unknown = 0,
+        likely_bot_like = 0,
+        bot_like = 0,
+    }
+    if type(session) == "table" and type(session.tierCounts) == "table" then
+        tiers.human_like = tonumber(session.tierCounts[C.TIER_HUMAN_LIKE]) or 0
+        tiers.likely_human = tonumber(session.tierCounts[C.TIER_LIKELY_HUMAN]) or 0
+        tiers.unknown = tonumber(session.tierCounts[C.TIER_UNKNOWN]) or 0
+        tiers.likely_bot_like = tonumber(session.tierCounts[C.TIER_LIKELY_BOT_LIKE]) or 0
+        tiers.bot_like = tonumber(session.tierCounts[C.TIER_BOT_LIKE]) or 0
+    else
+        tiers.unknown = u
+        tiers.likely_human = h
+        tiers.likely_bot_like = b
+    end
     local bounds = Summary.ComputeManskiBounds(h, b, u)
     return {
         totalObservations = (session and session.totalObservations) or 0,
         rejectedObservations = (session and session.rejectedObservations) or 0,
         uniqueObserved = bounds.n,
+        corroboratedInWorld = (session and tonumber(session.corroboratedInWorld)) or 0,
+        whoOnly = (session and tonumber(session.whoOnly)) or 0,
         humanCorroborated = h,
         automationAnomaly = b,
         unknownObserved = u,
+        tiers = tiers,
         bounds = bounds,
         bySource = (session and session.bySource) or {},
     }

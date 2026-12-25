@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
   "project": "Am I Playing With Bots?",
-  "project_version": "0.1.0-alpha.1",
-  "current_phase": "v0.1.0-alpha.1_released_pending_in_game",
-  "last_updated_utc": "2026-12-25T19:12:00Z",
+  "project_version": "0.1.0-alpha.2",
+  "current_phase": "v0.1.0-alpha.2_publishing",
+  "last_updated_utc": "2026-12-25T21:05:00Z",
   "target_client": {
     "version": "5.4.8",
     "interface": 50400,
     "lua_version": "5.1",
-    "verification_status": "verified_against_framexml_source_pending_in_game"
+    "verification_status": "verified_in_game_on_stormstout_548"
   },
   "last_known_good": {
-    "commit": "aa953a8",
+    "commit": "fdeb5d3",
     "tag": "v0.1.0-alpha.1",
-    "verification_status": "mocked_lua51_passed_pending_in_game"
+    "verification_status": "stormstout_548_in_game_smoke_and_v0_1_0_alpha_2_verified"
   },
   "completed": [
     "environment_inspection",
@@ -32,12 +32,17 @@
     "milestone_4_descriptive_bounds_and_sensitivity",
     "milestone_5_docs_workflows_and_adversarial_review",
     "gate_c_approval",
-    "milestone_6_github_publication"
+    "milestone_6_github_publication",
+    "stormstout_548_smoke_test_v0_1_0_alpha_1",
+    "v0_1_0_alpha_2_hotfix_and_dashboard_upgrade",
+    "v0_1_0_alpha_2_in_game_verification"
   ],
   "in_progress": [
-    "maintainer_in_game_548_verification"
+    "v0_1_0_alpha_2_github_release"
   ],
-  "pending": [],
+  "pending": [
+    "multi_day_field_study_on_stormstout"
+  ],
   "known_issues": [
     "Direct HTTP fetch to whitemane.gg was blocked (HTTP 403) in the research sandbox; Whitemane's exact Discord rules on /who census addons remain unverified.",
     "Subdivided /who class and race queries currently target enUS 5.4.8 class/race names.",
@@ -45,26 +50,29 @@
   ],
   "blockers": [],
   "unverified_assumptions": [
-    "Live server-side /who throttling, cap (49 vs 50), and filter-token support on Whitemane Stormstout have not yet been tested in-game.",
     "Whitemane's internal Discord server policy on /who census addons is not publicly indexed.",
-    "The December 25, 2026 '40% bots' allegation on Stormstout has no publicly indexed primary source and remains an unverified hypothesis.",
-    "Passing mocked Lua 5.1 tests outside WoW does not prove in-game 5.4.8 compatibility; live client verification is pending."
+    "The December 25, 2026 '40% bots' allegation on Stormstout has no publicly indexed primary source and remains an unverified hypothesis."
   ],
   "test_status": {
     "lint": "passed",
     "unit": "passed",
     "integration": "passed",
-    "in_game": "not_run"
+    "in_game": "passed_stormstout_548_v0_1_0_alpha_2"
   },
   "next_action": {
-    "description": "Maintainer downloads AmIPlayingWithBots-v0.1.0-alpha.1.zip from GitHub Releases and executes the WoW 5.4.8 smoke test and field study in docs/TESTING.md on Stormstout.",
+    "description": "Commit, tag v0.1.0-alpha.2, push main + tag to GitHub, and verify automated CI + pre-release workflow.",
     "files": [
-      "docs/TESTING.md"
+      "AmIPlayingWithBots/Analysis/EvidenceScorer.lua",
+      "AmIPlayingWithBots/UI/Dashboard.lua",
+      "AmIPlayingWithBots/Storage/Database.lua",
+      "AmIPlayingWithBots/Core/Pipeline.lua",
+      "docs/STATE.json",
+      "CHANGELOG.md"
     ],
     "acceptance_criteria": [
-      "Addon loads cleanly in WoW 5.4.8 (Interface 50400) with zero Lua errors",
-      "Passive collectors, /aipwb dashboard, /aipwb bounds, and /aipwb export work in-game",
-      "Report live test results to update test_status.in_game"
+      "All 49 Lua 5.1 tests pass with strict 32-bit string.format guard",
+      "check_addon.py reports 0 errors and 0 warnings",
+      "GitHub Actions CI and Release workflows pass for v0.1.0-alpha.2"
     ]
   }
 }

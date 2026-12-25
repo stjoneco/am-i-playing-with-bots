@@ -72,13 +72,16 @@ test("Pipeline ingests, validates, pseudonymizes, deduplicates, stores, and aggr
     assert(summary.totalObservations == 4)
     assert(summary.rejectedObservations == 4)
     assert(summary.uniqueObserved == 3, "Duplicate rawId must deduplicate to 3 unique entities")
-    assert(summary.humanCorroborated == 1)
+    -- Under ADR-008 5-tier scorer: playerA (2 passive sources) = likely_human, playerB (explicit anomaly) = likely_bot_like,
+    -- playerC (single passive world encounter) = likely_human; total corroboratedInWorld = 3
+    assert(summary.humanCorroborated == 2)
     assert(summary.automationAnomaly == 1)
-    assert(summary.unknownObserved == 1)
+    assert(summary.unknownObserved == 0)
     assert(updates == 4)
 
-    -- Verify NO raw character names leaked into SavedVariables
-    local realmBucket = db.realms["Stormstout-Alliance"]
+    -- Verify NO raw character names leaked into SavedVariables & unified cross-faction key used
+    local realmBucket = db.realms["Stormstout"]
+    assert(realmBucket ~= nil, "Expected unified cross-faction realm bucket 'Stormstout'")
     local hourBucket = realmBucket.hourly[ns.Utils.HourBucket(Fixtures.baseEpoch)]
     assert(hourBucket.observations == 4)
     assert(hourBucket.uniqueCount == 3)
@@ -123,7 +126,7 @@ test("App lifecycle, slash commands, dashboard refresh, and confirmed wipe work 
     assert(ns.instance.db.salt ~= oldSalt, "Confirmed wipe must rotate salt")
 
     ctrl.FireEvent("PLAYER_LOGOUT")
-    assert(ns.instance.db.realms["Stormstout-Alliance"].sessions.lastSessionEnd >= Fixtures.baseEpoch)
+    assert(ns.instance.db.realms["Stormstout"].sessions.lastSessionEnd >= Fixtures.baseEpoch)
 end)
 
 return { passed = passed, failed = failed, errors = errors }

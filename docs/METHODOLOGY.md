@@ -82,3 +82,31 @@ To prevent false precision, any optional experimental view (Milestone 4) must sh
    - **Explicit `Unknown / Insufficiently Observed` share** (`U / N`) and **Manski observed-sample bounds** (with sensitivity disclosure).
    - The mandatory plain-English notice whenever human-controlled population cannot be reliably identified (which is the default state for client-only observation):
      > *"Insufficient evidence to estimate the human-controlled population reliably."*
+
+---
+
+## 6. Transparent 5-Tier Behavioral Evidence Scorer & On-Demand Projection (`ADR-005`, `v0.1.0-alpha.2`)
+
+To make local signal composition inspectable without inventing calibrated probabilities or per-player accusations, `Analysis/EvidenceScorer.lua` classifies ephemeral, pseudonymized in-memory session entities into 5 **behavioral evidence tiers** in strict priority order:
+
+| Tier | Label | Deterministic Observable Rule (`EvidenceScorer.THRESHOLDS`) |
+|---|---|---|
+| 5 | **Bot-Like** (`bot_like`) | (`distinctHours >= 18` AND `passiveSources == 0` AND `whoScans >= 10`) OR (`anomalyFlags >= 2` AND `passiveSources == 0`) |
+| 4 | **Likely Bot-Like** (`likely_bot_like`) | (`whoScans >= 5` AND `distinctHours >= 3` AND `passiveSources == 0`) OR (`anomalyFlags >= 1` AND `passiveSources <= 1`) |
+| 1 | **Human-Like** (`human_like`) | `anomalyFlags == 0` AND ((`passiveSources >= 2` AND `distinctHours >= 2`) OR `passiveSources >= 3`) |
+| 2 | **Likely Human** (`likely_human`) | `anomalyFlags == 0` AND `passiveSources >= 1` |
+| 3 | **Unknown / Insufficient** (`unknown`) | Default fallback (including `/who`-only entities with `< 5` scans or `< 3` distinct hours) |
+
+*Note on `anomalyFlags`:* Public chat checks for `>= 3` exact consecutive identical normalized messages by the same pseudonymized author using an ephemeral salted message hash (zero raw chat text is ever stored).
+
+### On-Demand Projection vs. Announced Online (`C`)
+- By default, the Dashboard displays **only direct local observed counts and signal shares** (zero auto-extrapolation).
+- When the user enters a static `Announced Online (C)` figure and clicks **Compare** (default scope: **Unified Realm / Cross-Faction**):
+  - All 5 tier shares are computed over `N = H_like + L_human + Unknown + L_bot + B_like` (**never dropping `Unknown`**).
+  - Projected split out of `C`: `projected[tier] = round(C * count[tier] / N)`.
+  - `projectedRealPlayers = projected.human_like + projected.likely_human` (explicitly excluding `Unknown`).
+  - `unobservedGap = max(0, C - N)`.
+  - Always paired with the honest **Manski `[Min, Max]` range**: `[round(C * (H_like + L_human)/N), round(C * (H_like + L_human + Unknown)/N)]` and the disclaimer *"Experimental client-side signal projection—not server ground truth."*
+
+### Capped Evidence Strength Meter
+A deterministic `0–100` coverage score combines temporal hours observed (up to 35 pts), active passive sources (up to 25 pts), clean `/who` coverage (up to 25 pts), and multi-day sample depth (up to 15 pts), mapped to `Very Low` (`<25`), `Low` (`<50`), `Low-Moderate` (`<75`), and **`Moderate (Client-Side Limit)`** (`>=75`). It is **hard-capped at `Moderate`** because server-side bots and server counters remain outside the client's trust boundary.

@@ -1,7 +1,7 @@
 # DATA_SCHEMA.md — SavedVariables Schema & Corruption Recovery
 
-**SavedVariable Global:** `AmIPlayingWithBotsDB` (account-wide, keyed internally by `Realm-Faction`)  
-**Current Schema Version:** `1`
+**SavedVariable Global:** `AmIPlayingWithBotsDB` (account-wide, keyed internally by unified cross-faction realm name, e.g., `Stormstout`)  
+**Current Schema Version:** `2` (automatic `v1 -> v2` migration merges legacy `Realm-Alliance` / `Realm-Horde` buckets into `Realm`)
 
 ---
 
@@ -9,8 +9,8 @@
 
 ```lua
 AmIPlayingWithBotsDB = {
-    schemaVersion = 1,                  -- integer >= 1
-    addonVersion  = "0.1.0-alpha.1",    -- SemVer string
+    schemaVersion = 2,                  -- integer >= 1 (v2 = cross-faction unified realm + 5-tier counts)
+    addonVersion  = "0.1.0-alpha.2",    -- SemVer string
     createdAt     = 1798220000,         -- Unix epoch seconds
     updatedAt     = 1798220120,         -- Unix epoch seconds
     salt          = "p_a1b2c3d4",       -- Local per-install salt (rotated on wipe)
@@ -24,10 +24,12 @@ AmIPlayingWithBotsDB = {
         debugEnabled            = false, -- Diagnostic logging toggle
     },
     realms = {
-        ["Stormstout-Alliance"] = {
-            realm     = "Stormstout",
-            faction   = "Alliance",
-            createdAt = 1798220000,
+        ["Stormstout"] = {
+            realm           = "Stormstout",
+            faction         = "Unified",
+            createdAt       = 1798220000,
+            announcedOnline = nil,      -- Optional static C entered by user on Dashboard
+            announcedAt     = 0,
             sessions = {
                 totalSessions    = 1,
                 lastSessionStart = 1798220000,
@@ -35,24 +37,34 @@ AmIPlayingWithBotsDB = {
             },
             hourly = {
                 [499505] = {            -- floor(epoch / 3600)
-                    hourIndex    = 499505,
-                    observations = 42,
-                    uniqueCount  = 18,  -- deduplicated via ephemeral in-RAM pseudonyms
+                    hourIndex           = 499505,
+                    observations        = 42,
+                    uniqueCount         = 18, -- deduplicated via ephemeral in-RAM pseudonyms
+                    corroboratedInWorld = 10,
+                    whoOnly             = 8,
                     bySource = {
                         world_encounter = 15,
                         combat_log      = 20,
                         public_chat     = 7,
                     },
                     categories = {
-                        human_corroborated = 3,
+                        human_corroborated = 10,
                         automation_anomaly = 1,
-                        unknown            = 14, -- NEVER dropped
+                        unknown            = 7, -- NEVER dropped
+                    },
+                    tiers = {
+                        human_like      = 3,
+                        likely_human    = 7,
+                        unknown         = 7,
+                        likely_bot_like = 1,
+                        bot_like        = 0,
                     },
                     whoScans = {
-                        runs           = 0,
-                        okQueries      = 0,
-                        cappedQueries  = 0,
-                        timeoutQueries = 0,
+                        runs                 = 0,
+                        okQueries            = 0,
+                        cappedQueries        = 0,
+                        unresolvedPartitions = 0,
+                        timeoutQueries       = 0,
                     },
                 },
             },

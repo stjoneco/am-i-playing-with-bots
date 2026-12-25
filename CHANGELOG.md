@@ -2,6 +2,20 @@
 
 All notable changes to **Am I Playing With Bots?** are documented here following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-alpha.2] — 2026-12-25 (Pre-Release / Stormstout Smoke-Tested Hotfix & Dashboard Upgrade)
+
+### Fixed
+- **WoW 5.4.8 32-Bit `string.format` Integer Overflow (`Utils.lua`, `History.lua`):** Fixed `integer overflow attempting to store <VALUE>` in WoW 5.4.8's 32-bit Lua 5.1 VM when formatting unsigned 32-bit hashes `>= 2^31` by splitting into two 16-bit halves (`%04x%04x`) and formatting timestamps with `%.0f`. Added a strict 32-bit signed-int32 `string.format` emulator guard to `tests/run_tests.py`.
+- **Cross-Character Sync & `/reload` / Logout Persistence (`Database.lua`, `Pipeline.lua`, `Init.lua`, `Dashboard.lua`, `History.lua`):** Added a bounded 48-hour rolling pseudonymous `entityState` cache (max 5,000 entries, salted `p_xxxxxxxx` keys only, zero raw character names, wiped and salt-rotated on reset) so Dashboard totals, `/aipwb status`, `/aipwb bounds`, Announced Online (`C`) projections, same-hour deduplication, and multi-hour tier promotion persist across `/reload`, logout, and cross-faction character switches.
+- **Export Dialog Layout & Highlight Clipping (`UI/Dashboard.lua`):** Wrapped the export `EditBox` inside a `UIPanelScrollFrameTemplate` `ScrollFrame` with a bordered inset container and vertical scrolling so `HighlightText()` and long JSON exports stay cleanly inside the dialog bounds.
+
+### Added
+- **Cross-Faction Unified Realm Storage (`Schema v2`, `ADR-005`):** Merges and keys realm data by unified realm name (e.g., `Stormstout`) instead of splitting `Alliance`/`Horde`, with automatic `v1 -> v2` migration for existing `SavedVariables`.
+- **Dashboard-First Controls (`UI/Dashboard.lua`):** Added **Start /who** (with an in-UI policy opt-in confirmation modal), **Stop /who**, **Pause/Resume Passive**, **Export JSON**, **Wipe Data** (with confirmation modal), and an **Announced Online (`C`)** input + **Compare** / **Clear** controls directly on the Dashboard.
+- **5-Tier Transparent Behavioral Evidence Scorer (`Analysis/EvidenceScorer.lua`):** Categorizes ephemeral pseudonymized entities into `Human-Like`, `Likely Human`, `Unknown / Insufficient`, `Likely Bot-Like`, and `Bot-Like` using explicit inspectable thresholds—never dropping `Unknown` and never emitting per-player accusation lists.
+- **On-Demand Projection & Honestly Capped Evidence Strength Meter:** Projects local 5-tier shares onto user-entered `C` only on demand, always paired with `Unobserved Gap (C - N)` and honest Manski `[Min, Max]` bounds. Dynamic Evidence Strength meter scales from `Very Low` up to a hard cap of `Moderate (Client-Side Limit)`.
+- **Enriched Aggregate JSON Export:** Now exports unified `realmKey`, 5 `evidenceTiers`, `corroboratedInWorld`, `whoOnly`, `evidenceStrength`, and optional `onDemandProjection` (zero raw character names).
+
 ## [0.1.0-alpha.1] — 2026-12-25 (Pre-Release / Pending In-Game Verification)
 
 ### Added

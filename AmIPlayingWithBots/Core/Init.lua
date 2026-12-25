@@ -129,23 +129,79 @@ function App.New(adapter)
         end
     end
 
+    function self:GetEffectiveTiersAndCounts()
+        local summary = self.pipeline and self.pipeline:Analyze() or nil
+        local realmBucket = (self.db and self.db.realms) and self.db.realms[self.realmKey] or nil
+        local hist = ns.History and ns.History.SummarizeRealm(realmBucket, self.adapter:GetEpochTime(), nil) or nil
+
+        local sessionObs = (summary and tonumber(summary.totalObservations)) or 0
+        local totalObs = math.max((hist and tonumber(hist.totalObservations)) or 0, sessionObs)
+
+        local histTierTotal = 0
+        if hist and type(hist.tiers) == "table" then
+            histTierTotal = (hist.tiers.human_like or 0)
+                + (hist.tiers.likely_human or 0)
+                + (hist.tiers.unknown or 0)
+                + (hist.tiers.likely_bot_like or 0)
+                + (hist.tiers.bot_like or 0)
+        end
+
+        local sessionUnique = (summary and tonumber(summary.uniqueObserved)) or 0
+        local useHydrated = (sessionUnique > 0) and (sessionUnique >= ((hist and hist.maxHourlyUnique) or 0) or histTierTotal == 0)
+
+        if useHydrated then
+            return {
+                totalObservations = totalObs,
+                sessionObservations = sessionObs,
+                uniqueObserved = sessionUnique,
+                corroboratedInWorld = tonumber(summary.corroboratedInWorld) or 0,
+                whoOnly = tonumber(summary.whoOnly) or 0,
+                tiers = summary.tiers,
+                humanCorroborated = tonumber(summary.humanCorroborated) or 0,
+                automationAnomaly = tonumber(summary.automationAnomaly) or 0,
+                unknownObserved = tonumber(summary.unknownObserved) or 0,
+                hist = hist,
+                session = summary,
+            }
+        end
+
+        local hTiers = (hist and hist.tiers) or {
+            human_like = 0, likely_human = 0, unknown = 0, likely_bot_like = 0, bot_like = 0,
+        }
+        return {
+            totalObservations = totalObs,
+            sessionObservations = sessionObs,
+            uniqueObserved = histTierTotal,
+            corroboratedInWorld = (hist and tonumber(hist.corroboratedInWorld)) or 0,
+            whoOnly = (hist and tonumber(hist.whoOnly)) or 0,
+            tiers = hTiers,
+            humanCorroborated = (hTiers.human_like or 0) + (hTiers.likely_human or 0),
+            automationAnomaly = (hTiers.likely_bot_like or 0) + (hTiers.bot_like or 0),
+            unknownObserved = hTiers.unknown or 0,
+            hist = hist,
+            session = summary,
+        }
+    end
+
     function self:PrintStatus()
         if not self.initialized then
             return
         end
         local client = self.adapter:GetClientInfo()
-        local summary = self.pipeline:Analyze()
+        local eff = self:GetEffectiveTiersAndCounts()
         self.adapter:Print(format(
-            "[%s v%s] Client %s (TOC %d) | %s | %s | Obs: %d | Unique: %d | Unknown: %d",
+            "[%s v%s] Client %s (TOC %d) | %s | %s | Realm (%s) Obs: %d (%d session) | Unique: %d | Unknown: %d",
             ns.L.ADDON_SHORT,
             ns.Constants.ADDON_VERSION,
             tostring(client.version),
             tonumber(client.tocVersion) or 0,
             self.passive:IsEnabled() and "Passive: ON" or "Passive: PAUSED",
             self.census:IsEnabled() and "Who: ON" or "Who: OFF (default)",
-            summary.totalObservations,
-            summary.uniqueObserved,
-            summary.unknownObserved
+            tostring(self.realmKey),
+            eff.totalObservations,
+            eff.sessionObservations,
+            eff.uniqueObserved,
+            eff.unknownObserved
         ))
         self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] " .. ns.L.NON_IDENTIFIABLE_NOTICE)
     end
@@ -154,6 +210,7 @@ function App.New(adapter)
         if not self.initialized or not self.adapter then
             return
         end
+        local prevRealmKey = self.realmKey
         local realmKey, realmName, faction = self.adapter:GetRealmKey()
         self.realmKey = realmKey
         self.realmName = realmName
@@ -162,11 +219,17 @@ function App.New(adapter)
             self.pipeline.realmKey = realmKey
             self.pipeline.realmName = realmName
             self.pipeline.faction = faction
+            if realmKey ~= prevRealmKey then
+                self.pipeline:HydrateFromDB(self.adapter:GetEpochTime())
+            end
         end
         if self.census then
             self.census.realmKey = realmKey
             self.census.realmName = realmName
             self.census.faction = faction
+        end
+        if self.dashboard and self.dashboard:IsShown() then
+            self.dashboard:Refresh()
         end
     end
 
@@ -248,7 +311,8 @@ function App.New(adapter)
         if not self.initialized then
             return ""
         end
-        local jsonStr = ns.History.ExportAggregateJSON(self.db, self.realmKey, self.adapter:GetEpochTime())
+        local sessionSum = self.pipeline and self.pipeline:Analyze() or nil
+        local jsonStr = ns.History.ExportAggregateJSON(self.db, self.realmKey, self.adapter:GetEpochTime(), sessionSum)
         if ns.Dashboard and type(ns.Dashboard.ShowExport) == "function" and type(CreateFrame) == "function" then
             ns.Dashboard.ShowExport(jsonStr)
         else
@@ -256,6 +320,70 @@ function App.New(adapter)
             self.adapter:Print(jsonStr)
         end
         return jsonStr
+    end
+
+    function self:SetAnnouncedOnline(cVal)
+        if not self.initialized or not self.db then
+            return nil
+        end
+        local now = self.adapter:GetEpochTime()
+        local realmBucket = ns.Database.GetOrCreateRealm(self.db, self.realmKey, self.realmName, self.faction, now)
+        local n = math.floor(tonumber(cVal) or 0)
+        if n <= 0 then
+            realmBucket.announcedOnline = nil
+            realmBucket.announcedAt = 0
+            if self.dashboard and self.dashboard:IsShown() then
+                self.dashboard:Refresh()
+            end
+            return nil
+        end
+        realmBucket.announcedOnline = n
+        realmBucket.announcedAt = now
+        local eff = self:GetEffectiveTiersAndCounts()
+        local proj = ns.EvidenceScorer and eff and ns.EvidenceScorer.ProjectAnnounced(eff.tiers, n, {
+            scope = "unified_realm_cross_faction",
+        }) or nil
+        if self.dashboard and self.dashboard:IsShown() then
+            self.dashboard:Refresh()
+        end
+        return proj
+    end
+
+    function self:ConfirmWipe()
+        if not self.initialized then
+            return
+        end
+        local now = self.adapter:GetEpochTime()
+        self.db = ns.Database.Wipe(now, self.realmKey)
+        if _G.AmIPlayingWithBotsDB ~= nil then
+            _G.AmIPlayingWithBotsDB = self.db
+        end
+        self.pipeline.db = self.db
+        self.pipeline:ResetSession(now)
+        if self.passiveCollectors and type(self.passiveCollectors.Reset) == "function" then
+            self.passiveCollectors:Reset()
+        end
+        self.census:Stop("wiped")
+        self.census.db = self.db
+        self.census.lastRun = nil
+        self.adapter:Print(ns.L.MSG_WIPE_DONE)
+        if self.dashboard and self.dashboard:IsShown() then
+            self.dashboard:Refresh()
+        end
+    end
+
+    function self:StartCensusFromUI()
+        if not self.initialized or not self.census then
+            return false, "not_initialized"
+        end
+        local ok, err = self.census:Start()
+        if ok then
+            self.adapter:Print("[" .. ns.L.ADDON_SHORT .. "] " .. ns.L.STATUS_WHO_STARTED)
+        end
+        if self.dashboard and self.dashboard:IsShown() then
+            self.dashboard:Refresh()
+        end
+        return ok, err
     end
 
     function self:HandleSlashCommand(rawMsg)
@@ -272,9 +400,9 @@ function App.New(adapter)
         elseif cmd == "history" then
             self:PrintHistory()
         elseif cmd == "bounds" then
-            local sum = self.pipeline:Analyze()
+            local eff = self:GetEffectiveTiersAndCounts()
             local sens = ns.Sensitivity.ComputeBounds(
-                sum.humanCorroborated, sum.automationAnomaly, sum.unknownObserved,
+                eff.humanCorroborated, eff.automationAnomaly, eff.unknownObserved,
                 { fpRate = 0.25, fnRate = 0.25 }
             )
             if sens.n == 0 then
@@ -298,23 +426,7 @@ function App.New(adapter)
             self.logger:SetDebug(nextState)
             self.adapter:Print(nextState and ns.L.MSG_DEBUG_ON or ns.L.MSG_DEBUG_OFF)
         elseif cmd == "wipe confirm" then
-            local now = self.adapter:GetEpochTime()
-            self.db = ns.Database.Wipe(now, self.realmKey)
-            if _G.AmIPlayingWithBotsDB ~= nil then
-                _G.AmIPlayingWithBotsDB = self.db
-            end
-            self.pipeline.db = self.db
-            self.pipeline:ResetSession(now)
-            if self.passiveCollectors and type(self.passiveCollectors.Reset) == "function" then
-                self.passiveCollectors:Reset()
-            end
-            self.census:Stop("wiped")
-            self.census.db = self.db
-            self.census.lastRun = nil
-            self.adapter:Print(ns.L.MSG_WIPE_DONE)
-            if self.dashboard and self.dashboard:IsShown() then
-                self.dashboard:Refresh()
-            end
+            self:ConfirmWipe()
         elseif cmd == "wipe" then
             self.adapter:Print(ns.L.MSG_WIPE_PROMPT)
         elseif cmd == "help" then
